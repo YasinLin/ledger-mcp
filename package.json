@@ -1,0 +1,20 @@
+{
+  "name": "ledger-mcp",
+  "version": "1.1.1",
+  "description": "Agent-friendly ledger MCP server with CRUD, task schemas, claim/progress and dashboard",
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "better-sqlite3": "^13.2.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  }
+}

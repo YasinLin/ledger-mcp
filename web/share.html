@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ledger 共享配置</title>
+  <style>
+    :root { --bg:#0b1020; --panel:#121a30; --panel2:#18233f; --line:#263358; --text:#e8eefc; --muted:#96a3c4; --accent:#6ea8fe; --good:#4ade80; --warn:#fbbf24; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans SC",sans-serif; }
+    header { padding:22px 24px; border-bottom:1px solid var(--line); background:linear-gradient(180deg,#111a33,#0b1020); }
+    h1 { margin:0; font-size:22px; }
+    .sub { color:var(--muted); margin-top:4px; }
+    .wrap { max-width:1100px; margin:0 auto; padding:24px 24px 60px; }
+    .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin-bottom:16px; }
+    h2 { margin:0 0 12px; font-size:17px; }
+    h3 { margin:18px 0 8px; font-size:14px; color:var(--accent); }
+    code, pre { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+    pre { background:#0a0f1f; border:1px solid var(--line); border-radius:8px; padding:14px; overflow:auto; margin:8px 0; }
+    .bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    button { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 12px; cursor:pointer; }
+    button:hover { border-color:var(--accent); }
+    input { background:var(--panel2); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px 10px; min-width:360px; }
+    .note { border-left:3px solid var(--warn); background:rgba(251,191,36,.08); padding:10px 12px; border-radius:6px; color:#ffe8b3; }
+    .ok { color:var(--good); }
+    .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; }
+    a { color:var(--accent); }
+    .links { display:flex; flex-wrap:wrap; gap:10px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🔗 Ledger 共享配置生成器</h1>
+    <div class="sub">把本页 URL 连同 <span class="mono">?token=&lt;TOKEN&gt;</span> 发给代理/同事，即可一键复制各自平台的配置。</div>
+  </header>
+  <main class="wrap">
+    <section class="panel">
+      <h2>连接信息</h2>
+      <div class="bar">
+        <label>服务地址 <input id="baseUrl" /></label>
+        <label>Token <input id="token" placeholder="可选；留空表示未启用鉴权" /></label>
+      </div>
+      <p class="mono" id="urls"></p>
+      <div class="links">
+        <a id="dashLink" href="/dashboard">打开进度看板</a>
+        <a id="downloadLink" href="/download">下载 Ledger MCP 部署包 (.tar.gz)</a>
+        <a href="/health">健康检查</a>
+        <a href="/mcp">MCP 端点 (POST)</a>
+      </div>
+      <div class="note" style="margin-top:12px">Token 属于凭据：请通过私密渠道传递，不要提交到代码仓库。生产环境请使用 HTTPS。</div>
+    </section>
+
+    <section class="panel">
+      <h2>OpenCode · 宿主机本地 Ledger（推荐）</h2>
+      <pre id="cmdOpenCodeLocal"></pre>
+      <button data-copy="cmdOpenCodeLocal">复制命令</button>
+      <p class="sub">本地 stdio 连接，工具名为 <span class="mono">ledger_create</span> / <span class="mono">ledger_list</span> 等。数据库路径写在服务端，不暴露 token。</p>
+    </section>
+
+    <section class="panel">
+      <h2>OpenCode · 远程 Ledger (V2)</h2>
+      <pre id="cfgOpenCodeRemote"></pre>
+      <button data-copy="cfgOpenCodeRemote">复制配置</button>
+      <h3>CLI 快速添加（默认会开启 OAuth，需改用上面的配置关闭 OAuth）</h3>
+      <pre id="cmdOpenCodeRemote"></pre>
+      <button data-copy="cmdOpenCodeRemote">复制命令</button>
+    </section>
+
+    <section class="panel">
+      <h2>Claude Code</h2>
+      <pre id="cmdClaude"></pre>
+      <button data-copy="cmdClaude">复制命令</button>
+    </section>
+
+    <section class="panel">
+      <h2>通用 MCP 客户端 (Cursor / Cline / 自定义)</h2>
+      <pre id="cfgGeneric"></pre>
+      <button data-copy="cfgGeneric">复制配置</button>
+      <p class="sub">字段名为 MCP 工具内部名；OpenCode 会自动加 <span class="mono">ledger_</span> 前缀。</p>
+    </section>
+
+    <section class="panel">
+      <h2>工具清单</h2>
+      <pre id="tools"></pre>
+      <button data-copy="tools">复制清单</button>
+    </section>
+  </main>
+
+<script>
+(() => {
+  const url = new URL(location.href);
+  const token = url.searchParams.get('token') || '';
+  const base = location.origin;
+  const $ = (id) => document.getElementById(id);
+  const authSuffix = token ? '?token=' + encodeURIComponent(token) : '';
+  const mcpUrl = base + '/mcp' + authSuffix;
+  const dashUrl = base + '/dashboard' + authSuffix;
+
+  $('baseUrl').value = base;
+  $('token').value = token;
+  $('urls').innerHTML = 'MCP: <span class="mono">' + esc(mcpUrl) + '</span><br>看板: <a href="' + esc(dashUrl) + '">' + esc(dashUrl) + '</a>';
+  $('dashLink').href = dashUrl;
+  $('downloadLink').href = qs('/download');
+
+  const tools = ['create','list','get','update','delete','audit','approve','stats','claim','unclaim','log','progress','set_schema','schema','lint'];
+
+  function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+  function set(id, text) { $(id).textContent = text.trim(); }
+
+  function build() {
+    const b = $('baseUrl').value.replace(/\/$/, '') || base;
+    const t = $('token').value.trim();
+    const suffix = t ? '?token=' + encodeURIComponent(t) : '';
+
+    set('cmdOpenCodeLocal', 'opencode mcp add ledger --global -- node /opt/ledger-mcp/dist/index.js\nopencode mcp list');
+
+    set('cfgOpenCodeRemote', JSON.stringify({
+      $schema: 'https://opencode.ai/config.json',
+      mcp: {
+        servers: {
+          ledger: {
+            type: 'remote',
+            url: b + '/mcp' + suffix,
+            oauth: false,
+            codemode: false,
+            pool: true,
+          },
+        },
+      },
+    }, null, 2));
+
+    const header = t ? " --header 'Authorization=Bearer " + t + "'" : '';
+    set('cmdOpenCodeRemote', 'opencode mcp add ledger --global --url ' + b + '/mcp' + suffix + header + '\n# 注意：CLI 默认开启 OAuth；请把配置改为 oauth:false（见上方 JSON），再运行 opencode mcp list');
+
+    set('cmdClaude', t
+      ? 'claude mcp add --transport http ledger ' + JSON.stringify(b + '/mcp?token=' + t)
+      : 'claude mcp add --transport http ledger ' + JSON.stringify(b + '/mcp'));
+
+    set('cfgGeneric', JSON.stringify({
+      mcpServers: {
+        ledger: t ? { url: b + '/mcp?token=' + t } : { url: b + '/mcp' },
+      },
+    }, null, 2));
+
+    set('tools', tools.map((t) => 'ledger_' + t).join('\n'));
+
+    const dash = b + '/dashboard' + suffix;
+    $('dashLink').href = dash;
+    $('downloadLink').href = b + '/download' + suffix;
+    $('urls').innerHTML = 'MCP: <span class="mono">' + esc(b + '/mcp' + suffix) + '</span><br>看板: <a href="' + esc(dash) + '">' + esc(dash) + '</a><br>部署包: <a href="' + esc(b + '/download' + suffix) + '">' + esc(b + '/download' + suffix) + '</a>';
+  }
+
+  build();
+  $('baseUrl').addEventListener('input', build);
+  $('token').addEventListener('input', build);
+
+  document.querySelectorAll('[data-copy]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const text = $(btn.dataset.copy).textContent;
+      try { await navigator.clipboard.writeText(text); btn.textContent = '已复制 ✓'; }
+      catch { btn.textContent = '复制失败，请手动选择'; }
+      setTimeout(() => { btn.textContent = btn.textContent.includes('复制失败') ? '重试复制' : '复制'; }, 1600);
+    });
+  });
+})();
+</script>
+</body>
+</html>

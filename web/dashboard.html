@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ledger Dashboard</title>
+  <style>
+    :root {
+      --bg: #0b1020; --panel: #121a30; --panel2: #18233f; --line: #263358;
+      --text: #e8eefc; --muted: #96a3c4; --accent: #6ea8fe; --good: #4ade80;
+      --warn: #fbbf24; --bad: #f87171; --purple: #c084fc;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans SC", sans-serif; }
+    header { padding: 20px 24px 14px; border-bottom: 1px solid var(--line); background: linear-gradient(180deg, #111a33, #0b1020); }
+    h1 { margin: 0; font-size: 22px; letter-spacing: .3px; }
+    .sub { color: var(--muted); margin-top: 4px; font-size: 13px; }
+    .wrap { max-width: 1600px; margin: 0 auto; padding: 20px 24px 60px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 18px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+    .card .label { color: var(--muted); font-size: 12px; }
+    .card .value { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    .card .hint { color: var(--muted); font-size: 12px; margin-top: 4px; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 18px; }
+    .panel h2 { margin: 0 0 12px; font-size: 16px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    select, input, button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
+    button { cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); background: var(--panel2); white-space: nowrap; }
+    .badge.good { color: var(--good); border-color: rgba(74,222,128,.35); }
+    .badge.warn { color: var(--warn); border-color: rgba(251,191,36,.35); }
+    .badge.bad { color: var(--bad); border-color: rgba(248,113,113,.35); }
+    .badge.info { color: var(--accent); border-color: rgba(110,168,254,.35); }
+    .badge.purple { color: var(--purple); border-color: rgba(192,132,252,.35); }
+    .table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+    table { border-collapse: collapse; width: 100%; min-width: 980px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    th { background: var(--panel2); color: var(--muted); font-size: 12px; font-weight: 600; position: sticky; top: 0; z-index: 1; white-space: nowrap; }
+    tr:hover td { background: rgba(110,168,254,.04); }
+    .title { font-weight: 600; }
+    .muted { color: var(--muted); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    .bar { height: 7px; background: var(--panel2); border-radius: 999px; overflow: hidden; margin-top: 5px; min-width: 90px; }
+    .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--good)); }
+    details { margin-top: 6px; }
+    summary { cursor: pointer; color: var(--accent); font-size: 12px; }
+    .timeline { margin-top: 6px; padding-left: 12px; border-left: 2px solid var(--line); }
+    .timeline-item { margin: 6px 0; font-size: 12px; }
+    .issue { padding: 8px 10px; border-left: 3px solid var(--warn); background: var(--panel2); margin-bottom: 6px; border-radius: 6px; }
+    .issue.error { border-color: var(--bad); }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 12px; }
+    .empty { color: var(--muted); padding: 24px; text-align: center; }
+    .error-banner { background: rgba(248,113,113,.12); border: 1px solid rgba(248,113,113,.4); color: #ffc9c9; padding: 12px 14px; border-radius: 10px; margin-bottom: 14px; }
+    footer { color: var(--muted); font-size: 12px; text-align: center; padding: 10px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📒 Ledger Dashboard</h1>
+    <div class="sub">共享台账 / 领取 / 进度 / 任务字段 · 每 5 秒自动刷新 · <span id="tokenHint"></span></div>
+  </header>
+  <main class="wrap">
+    <div id="errorBanner" class="error-banner" hidden></div>
+    <section class="cards" id="cards"></section>
+
+    <section class="panel">
+      <h2>筛选</h2>
+      <div class="controls">
+        <label>任务 <select id="taskFilter"><option value="">全部任务</option></select></label>
+        <label>状态 <select id="statusFilter"><option value="">全部状态</option></select></label>
+        <label>排序 <select id="sortBy">
+          <option value="updatedAt">最近更新（时间倒序）</option>
+          <option value="createdAt">最近创建（时间倒序）</option>
+          <option value="date">台账日期（倒序）</option>
+        </select></label>
+        <label>关键词 <input id="keyword" placeholder="标题 / 类目 / 备注 / 字段" size="26" /></label>
+        <button id="refresh">立即刷新</button>
+        <label><input id="autoRefresh" type="checkbox" checked /> 自动刷新</label>
+        <span id="statusText" class="muted"></span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>台账条目</h2>
+      <div class="table-wrap">
+        <table>
+          <thead id="thead"></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <div id="empty" class="empty" hidden>暂无匹配的台账条目</div>
+    </section>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px">
+      <section class="panel">
+        <h2>任务字段架构</h2>
+        <div id="schemas" class="chips"></div>
+      </section>
+      <section class="panel">
+        <h2>约定检查 (Lint)</h2>
+        <div id="lint"></div>
+      </section>
+    </div>
+  </main>
+  <footer>Ledger MCP · SQLite 单一事实源 · <a href="/share" id="shareLink" style="color:var(--accent)">共享配置</a></footer>
+
+<script>
+(() => {
+  const token = new URLSearchParams(location.search).get('token') || '';
+  const qs = (base) => token ? base + (base.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token) : base;
+  const $ = (id) => document.getElementById(id);
+  $('tokenHint').textContent = token ? 'token=' + token.slice(0, 6) + '…' + token.slice(-4) : '未启用 token';
+  $('shareLink').href = qs('/share');
+
+  const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtMoney = (n) => '¥' + Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const short = (v, n = 80) => { const s = typeof v === 'string' ? v : JSON.stringify(v); return s && s.length > n ? s.slice(0, n) + '…' : s; };
+  const renderValue = (v) => {
+    if (v === null || v === undefined || v === '') return '<span class="muted">-</span>';
+    if (typeof v === 'object') return esc(short(v));
+    return esc(v);
+  };
+  const statusBadge = (s) => {
+    const map = { draft: 'info', confirmed: 'warn', reconciled: 'good', archived: '', cancelled: 'bad' };
+    return '<span class="badge ' + (map[s] || '') + '">' + esc(s) + '</span>';
+  };
+
+  const STATUSES = ['draft', 'confirmed', 'reconciled', 'archived', 'cancelled'];
+  const state = { entries: [], schemas: [], lint: null, selectedTask: '', status: '', sortBy: 'updatedAt', keyword: '' };
+
+  async function api(path) {
+    const res = await fetch(qs(path), { headers: { Accept: 'application/json' } });
+    if (res.status === 401) throw new Error('未授权：请在 URL 加 ?token=<TOKEN> 或配置 Bearer 头');
+    if (!res.ok) throw new Error(path + ' HTTP ' + res.status);
+    return res.json();
+  }
+
+  async function load() {
+    try {
+      $('statusText').textContent = '刷新中…';
+      const [entries, schemas, lint] = await Promise.all([api('/api/dashboard'), api('/api/schemas'), api('/api/lint')]);
+      state.entries = Array.isArray(entries) ? entries : [];
+      state.schemas = Array.isArray(schemas) ? schemas : [];
+      state.lint = lint || null;
+      $('errorBanner').hidden = true;
+      $('statusText').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN');
+      render();
+    } catch (err) {
+      $('errorBanner').hidden = false;
+      $('errorBanner').textContent = '加载失败：' + err.message;
+      $('statusText').textContent = '加载失败';
+    }
+  }
+
+  function taskIds() {
+    const set = new Set();
+    state.schemas.forEach((s) => set.add(s.taskId));
+    state.entries.forEach((e) => e.taskId && set.add(e.taskId));
+    return [...set].sort();
+  }
+
+  function statusIds() {
+    const set = new Set(STATUSES);
+    state.entries.forEach((e) => e.status && set.add(e.status));
+    return [...set];
+  }
+
+  function filtered() {
+    const kw = state.keyword.trim().toLowerCase();
+    const rows = state.entries.filter((e) => {
+      if (state.selectedTask && e.taskId !== state.selectedTask) return false;
+      if (state.status && e.status !== state.status) return false;
+      if (!kw) return true;
+      const hay = [e.id, e.title, e.category, e.note, e.taskId, e.claimedBy, ...Object.values(e.extra || {})]
+        .map((v) => typeof v === 'string' ? v : JSON.stringify(v)).join(' ').toLowerCase();
+      return hay.includes(kw);
+    });
+    const key = state.sortBy === 'createdAt' ? 'createdAt' : state.sortBy === 'date' ? 'date' : 'updatedAt';
+    return rows.sort((a, b) => String(b[key] || '').localeCompare(String(a[key] || '')));
+  }
+
+  function renderCards() {
+    const rows = filtered();
+    const amount = rows.reduce((s, e) => s + Number(e.amount || 0), 0);
+    const claimed = rows.filter((e) => e.claimedBy).length;
+    const withProgress = rows.filter((e) => e.progressCount > 0);
+    const avg = withProgress.length ? withProgress.reduce((s, e) => s + latestPercent(e), 0) / withProgress.length : 0;
+    const errors = state.lint ? state.lint.errors : 0;
+    const warnings = state.lint ? state.lint.warnings : 0;
+    const cards = [
+      ['条目数', rows.length, '共 ' + state.entries.length + ' 条'],
+      ['金额合计', fmtMoney(amount), '单位：元'],
+      ['已领取', claimed, claimed + '/' + rows.length + ' 已分配'],
+      ['平均进度', Math.round(avg) + '%', withProgress.length + ' 条有进度记录'],
+      ['Lint', errors + ' 错误', warnings + ' 警告 · ' + (state.lint ? state.lint.checkedEntries : 0) + ' 条已检查'],
+    ];
+    $('cards').innerHTML = cards.map(([label, value, hint]) =>
+      '<div class="card"><div class="label">' + esc(label) + '</div><div class="value">' + esc(value) + '</div><div class="hint">' + esc(hint) + '</div></div>').join('');
+  }
+
+  function latestPercent(e) {
+    if (e.progressAvg !== null && e.progressAvg !== undefined) return Number(e.progressAvg);
+    const p = (e.progress || []).find((x) => x.percent !== null && x.percent !== undefined);
+    return p ? Number(p.percent) : 0;
+  }
+
+  function extraColumns(rows) {
+    const preferred = [];
+    if (state.selectedTask) {
+      const schema = state.schemas.find((s) => s.taskId === state.selectedTask);
+      if (schema && schema.schema && schema.schema.fields) preferred.push(...Object.keys(schema.schema.fields));
+    }
+    preferred.push('env', 'priority', 'owner', 'due_at', 'deadline', 'percent', 'tags', 'external_id', 'url');
+    const found = new Set();
+    rows.forEach((e) => Object.keys(e.extra || {}).forEach((k) => found.add(k)));
+    return [...new Set([...preferred.filter((k) => found.has(k)), ...[...found].filter((k) => !preferred.includes(k))])];
+  }
+
+  function renderTimeline(e) {
+    if (!e.progress || !e.progress.length) return '<span class="muted">暂无进度记录</span>';
+    return '<div class="timeline">' + e.progress.map((p) =>
+      '<div class="timeline-item"><span class="mono">' + esc(p.createdAt.slice(0, 19).replace('T', ' ')) + '</span> · ' +
+      esc(p.agent) + (p.percent !== null && p.percent !== undefined ? ' · <b>' + esc(p.percent) + '%</b>' : '') +
+      '<div>' + esc(p.note) + '</div>' +
+      (Object.keys(p.extra || {}).length ? '<div class="muted mono">' + esc(short(p.extra)) + '</div>' : '') +
+      '</div>').join('') + '</div>';
+  }
+
+  function renderTable() {
+    const rows = filtered();
+    const cols = extraColumns(rows);
+    $('thead').innerHTML = '<tr><th>ID / 标题</th><th>任务</th><th>状态</th><th>领取人</th><th>进度</th><th>金额</th><th>更新</th>' +
+      cols.map((c) => '<th>' + esc(c) + '</th>').join('') + '</tr>';
+    $('empty').hidden = rows.length > 0;
+    $('tbody').innerHTML = rows.map((e) => {
+      const pct = latestPercent(e);
+      return '<tr>' +
+        '<td><div class="title">' + esc(e.title) + '</div><div class="mono muted">' + esc(e.id) + '</div>' +
+          '<details><summary>进度详情 (' + esc(e.progressCount) + ')</summary>' + renderTimeline(e) + '</details></td>' +
+        '<td>' + (e.taskId ? '<span class="badge purple">' + esc(e.taskId) + '</span>' : '<span class="muted">-</span>') + '</td>' +
+        '<td>' + statusBadge(e.status) + '</td>' +
+        '<td>' + (e.claimedBy ? '<span class="badge info">' + esc(e.claimedBy) + '</span>' : '<span class="muted">未领取</span>') + '</td>' +
+        '<td><div>' + esc(pct) + '%</div><div class="bar"><i style="width:' + Math.max(0, Math.min(100, pct)) + '%"></i></div></td>' +
+        '<td>' + fmtMoney(e.amount) + '</td>' +
+        '<td class="mono muted">' + esc(String(e.updatedAt || '').slice(0, 19).replace('T', ' ')) + '</td>' +
+        cols.map((c) => '<td>' + renderValue((e.extra || {})[c]) + '</td>').join('') +
+        '</tr>';
+    }).join('');
+  }
+
+  function renderSchemas() {
+    const ids = taskIds();
+    if (!ids.length) { $('schemas').innerHTML = '<span class="muted">暂无任务架构，可用 ledger_set_schema 注册</span>'; return; }
+    $('schemas').innerHTML = ids.map((id) => {
+      const s = state.schemas.find((x) => x.taskId === id);
+      const fields = s && s.schema && s.schema.fields ? Object.keys(s.schema.fields) : [];
+      return '<div class="chip"><span class="badge purple">' + esc(id) + '</span> ' + esc(fields.join(', ') || '无字段') + '</div>';
+    }).join('');
+  }
+
+  function renderLint() {
+    const l = state.lint;
+    if (!l) { $('lint').textContent = '暂无检查结果'; return; }
+    const ok = (l.errors || 0) === 0;
+    let html = '<div style="margin-bottom:8px">' +
+      '<span class="badge ' + (ok ? 'good' : 'bad') + '">' + (ok ? '通过' : l.errors + ' 错误') + '</span> ' +
+      '<span class="badge warn">' + (l.warnings || 0) + ' 警告</span></div>';
+    if (!l.issues || !l.issues.length) html += '<div class="muted">没有发现问题</div>';
+    else html += l.issues.map((i) => '<div class="issue ' + esc(i.level) + '"><b>' + esc(i.code) + '</b> ' +
+      (i.taskId ? '[' + esc(i.taskId) + '] ' : '') + (i.entryId ? '[' + esc(i.entryId) + '] ' : '') + esc(i.message) + '</div>').join('');
+    $('lint').innerHTML = html;
+  }
+
+  function render() {
+    const select = $('taskFilter');
+    const ids = taskIds();
+    const current = select.value;
+    select.innerHTML = '<option value="">全部任务</option>' + ids.map((id) => '<option value="' + esc(id) + '">' + esc(id) + '</option>').join('');
+    select.value = ids.includes(current) ? current : '';
+    state.selectedTask = select.value;
+
+    const statusSelect = $('statusFilter');
+    const statuses = statusIds();
+    const currentStatus = statusSelect.value || state.status;
+    statusSelect.innerHTML = '<option value="">全部状态</option>' + statuses.map((s) => '<option value="' + esc(s) + '">' + esc(s) + '</option>').join('');
+    statusSelect.value = statuses.includes(currentStatus) ? currentStatus : '';
+    state.status = statusSelect.value;
+    state.sortBy = $('sortBy').value;
+
+    renderCards(); renderTable(); renderSchemas(); renderLint();
+  }
+
+  $('refresh').addEventListener('click', load);
+  $('taskFilter').addEventListener('change', (e) => { state.selectedTask = e.target.value; render(); });
+  $('statusFilter').addEventListener('change', (e) => { state.status = e.target.value; render(); });
+  $('sortBy').addEventListener('change', (e) => { state.sortBy = e.target.value; render(); });
+  $('keyword').addEventListener('input', (e) => { state.keyword = e.target.value; render(); });
+  $('autoRefresh').addEventListener('change', () => { /* polling checks this each tick */ });
+  setInterval(() => { if ($('autoRefresh').checked) load(); }, 5000);
+  load();
+})();
+</script>
+</body>
+</html>
