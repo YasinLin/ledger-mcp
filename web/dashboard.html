@@ -27,24 +27,29 @@
     select, input, button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
     button { cursor: pointer; }
     button:hover { border-color: var(--accent); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button:disabled:hover { border-color: var(--line); }
+    button:hover:not(:disabled) { background: #202d50; }
     .badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); background: var(--panel2); white-space: nowrap; }
-    .badge.good { color: var(--good); border-color: rgba(74,222,128,.35); }
-    .badge.warn { color: var(--warn); border-color: rgba(251,191,36,.35); }
-    .badge.bad { color: var(--bad); border-color: rgba(248,113,113,.35); }
-    .badge.info { color: var(--accent); border-color: rgba(110,168,254,.35); }
-    .badge.purple { color: var(--purple); border-color: rgba(192,132,252,.35); }
+    .badge.good { color: var(--good); border-color: rgba(74,222,128,.65); }
+    .badge.warn { color: var(--warn); border-color: rgba(251,191,36,.65); }
+    .badge.bad { color: var(--bad); border-color: rgba(248,113,113,.65); }
+    .badge.info { color: var(--accent); border-color: rgba(110,168,254,.65); }
+    .badge.purple { color: var(--purple); border-color: rgba(192,132,252,.65); }
     .table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
     table { border-collapse: collapse; width: 100%; min-width: 980px; }
     th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-    th { background: var(--panel2); color: var(--muted); font-size: 12px; font-weight: 600; position: sticky; top: 0; z-index: 1; white-space: nowrap; }
+    td { overflow-wrap: anywhere; }
+    th { background: var(--panel2); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
     tr:hover td { background: rgba(110,168,254,.04); }
     .title { font-weight: 600; }
     .muted { color: var(--muted); }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
     .bar { height: 7px; background: var(--panel2); border-radius: 999px; overflow: hidden; margin-top: 5px; min-width: 90px; }
     .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--good)); }
-    details { margin-top: 6px; }
-    summary { cursor: pointer; color: var(--accent); font-size: 12px; }
+    .progress-trigger { color: var(--accent); font-size: 12px; }
+    tr { scroll-margin-top: 44px; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .timeline { margin-top: 6px; padding-left: 12px; border-left: 2px solid var(--line); }
     .timeline-item { margin: 6px 0; font-size: 12px; }
     .issue { padding: 8px 10px; border-left: 3px solid var(--warn); background: var(--panel2); margin-bottom: 6px; border-radius: 6px; }
@@ -52,8 +57,23 @@
     .chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .chip { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: 12px; }
     .empty { color: var(--muted); padding: 24px; text-align: center; }
+    dialog.drawer { position: fixed; top: 0; left: auto; right: 0; margin: 0; width: min(420px, 100vw); max-width: none; height: 100vh; max-height: none; padding: 0; border: 0; border-left: 1px solid var(--line); border-radius: 12px 0 0 12px; background: var(--panel); color: var(--text); overflow: hidden; }
+    dialog.drawer[open] { display: flex; flex-direction: column; }
+    dialog.drawer::backdrop { background: rgba(11, 16, 32, .35); }
+    .drawer-inner { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+    .drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border-bottom: 1px solid var(--line); }
+    .drawer-head h2 { margin: 0; font-size: 16px; }
+    .drawer-meta { padding: 12px 16px; color: var(--muted); font-size: 13px; border-bottom: 1px solid var(--line); }
+    .drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 16px; }
+    .drawer-pager { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; padding: 12px 0; background: var(--panel); }
+    .drawer-pager[hidden] { display: none; }
+    @media (max-width: 640px) {
+      dialog.drawer { width: 100vw; border-radius: 0; }
+      .drawer-pager #drawerPageInfo { flex-basis: 100%; order: -1; text-align: center; font-size: 11px; white-space: nowrap; }
+    }
     .error-banner { background: rgba(248,113,113,.12); border: 1px solid rgba(248,113,113,.4); color: #ffc9c9; padding: 12px 14px; border-radius: 10px; margin-bottom: 14px; }
     footer { color: var(--muted); font-size: 12px; text-align: center; padding: 10px; }
+    header, footer { padding-inline: max(24px, calc((100% - 1600px) / 2 + 24px)); }
   </style>
 </head>
 <body>
@@ -62,7 +82,7 @@
     <div class="sub">共享台账 / 领取 / 进度 / 任务字段 · 每 5 秒自动刷新 · <span id="tokenHint"></span></div>
   </header>
   <main class="wrap">
-    <div id="errorBanner" class="error-banner" hidden></div>
+    <div id="errorBanner" class="error-banner" role="alert" hidden></div>
     <section class="cards" id="cards"></section>
 
     <section class="panel">
@@ -77,15 +97,15 @@
         </select></label>
         <label>关键词 <input id="keyword" placeholder="标题 / 类目 / 备注 / 字段" size="26" /></label>
         <button id="refresh">立即刷新</button>
-        <label><input id="autoRefresh" type="checkbox" checked /> 自动刷新</label>
+        <label style="min-height:24px;display:inline-flex;align-items:center"><input id="autoRefresh" type="checkbox" checked /> 自动刷新</label>
         <span id="statusText" class="muted"></span>
       </div>
     </section>
 
     <section class="panel">
-      <h2>台账条目</h2>
+      <h2 id="entryHeading">台账条目</h2>
       <div class="table-wrap">
-        <table>
+        <table aria-labelledby="entryHeading">
           <thead id="thead"></thead>
           <tbody id="tbody"></tbody>
         </table>
@@ -93,18 +113,37 @@
       <div id="empty" class="empty" hidden>暂无匹配的台账条目</div>
     </section>
 
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:18px">
       <section class="panel">
         <h2>任务字段架构</h2>
         <div id="schemas" class="chips"></div>
       </section>
       <section class="panel">
         <h2>约定检查 (Lint)</h2>
-        <div id="lint"></div>
+        <div id="lint" role="list"></div>
       </section>
     </div>
   </main>
-  <footer>Ledger MCP · SQLite 单一事实源 · <a href="/share" id="shareLink" style="color:var(--accent)">共享配置</a></footer>
+  <footer>Ledger MCP · SQLite 单一事实源 · <a href="/share" id="shareLink" style="color:var(--accent);display:inline-block;padding:6px 4px">共享配置</a></footer>
+
+  <dialog id="progressDrawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <div class="drawer-inner">
+      <div class="drawer-head">
+        <h2 id="drawerTitle">进度详情</h2>
+        <button id="drawerClose" aria-label="关闭进度详情">关闭</button>
+      </div>
+      <div id="drawerMeta" class="drawer-meta"></div>
+      <div id="drawerBody" class="drawer-body" tabindex="0">
+        <div id="drawerTimeline"></div>
+        <div id="drawerEmpty" class="empty" hidden>暂无进度记录</div>
+        <div id="drawerPager" class="drawer-pager" hidden>
+          <button id="drawerPrev" data-role="prev" aria-label="上一页">上一页</button>
+          <span id="drawerPageInfo"></span>
+          <button id="drawerNext" data-role="next" aria-label="下一页">下一页</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
 
 <script>
 (() => {
@@ -115,7 +154,6 @@
   $('shareLink').href = qs('/share');
 
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fmtMoney = (n) => '¥' + Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const short = (v, n = 80) => { const s = typeof v === 'string' ? v : JSON.stringify(v); return s && s.length > n ? s.slice(0, n) + '…' : s; };
   const renderValue = (v) => {
     if (v === null || v === undefined || v === '') return '<span class="muted">-</span>';
@@ -129,6 +167,24 @@
 
   const STATUSES = ['draft', 'confirmed', 'reconciled', 'archived', 'cancelled'];
   const state = { entries: [], schemas: [], lint: null, selectedTask: '', status: '', sortBy: 'updatedAt', keyword: '' };
+
+  // 渲染层私有态：不写 state，避免数据与视图双向耦合。
+  const rowMap = new Map();       // entryId -> HTMLTableRowElement（keyed 复用）
+  let lastSignature = '';         // 上次成功渲染的数据 + 视图签名，未变则完全不写 DOM
+  let lastHeadKey = null;         // 动态列集合键，未变则不重建 thead
+  let lastSchemasHtml = null;
+  let lastLintHtml = null;
+  let cardRefs = null;
+
+  // 抽屉瞬态：只留渲染层，绝不进 signature() / state 业务字段。
+  const PAGE_SIZE = 10;
+  const drawer = $('progressDrawer');
+  const drawerBody = $('drawerBody');
+  let drawerEntryId = null;       // 当前条目 id；null = 关
+  let drawerPage = 0;             // 0-based 页码，slice(page*10, page*10+10)
+  let drawerScroll = 0;           // 滚动位置快照
+  let lastTrigger = null;         // 触发按钮引用，关闭后焦点归还
+  let lastTriggerIndex = -1;      // 触发按钮在当次按钮序列中的序号（兜底链）
 
   async function api(path) {
     const res = await fetch(qs(path), { headers: { Accept: 'application/json' } });
@@ -181,9 +237,60 @@
     return rows.sort((a, b) => String(b[key] || '').localeCompare(String(a[key] || '')));
   }
 
+  // 全覆盖轻量签名（ADR v1.1 §5.3）：覆盖所有会影响显示的字段，稳定排序后短字段拼接。
+  const extraSig = (extra) => Object.keys(extra || {}).sort().map((k) => k + '=' + short(extra[k])).join(',');
+  const fieldsSig = (fields) => Object.keys(fields || {}).sort().map((k) => k + ':' + short(fields[k])).join(',');
+
+  function signature() {
+    // 条目按 id 排序，避免接口返回顺序抖动造成无谓刷新；progress 按返回顺序（与时间线显示一致）。
+    const entries = state.entries.slice().sort((a, b) => String(a.id).localeCompare(String(b.id)))
+      .map((e) => [
+        e.id, e.title, e.category, e.date, e.status, e.taskId, e.claimedBy,
+        e.createdAt, e.updatedAt, e.progressCount, e.progressAvg, extraSig(e.extra),
+        (e.progress || []).map((p) => [
+          p.id, p.percent, p.note, p.agent, p.createdAt, extraSig(p.extra)
+        ].join('|')).join(';')
+      ].join('|')).join(';');
+    // 字段内容变化（taskId 不变）也必须触发 chips 与动态列刷新。
+    const schemas = state.schemas.slice().sort((a, b) => String(a.taskId).localeCompare(String(b.taskId)))
+      .map((s) => [s.taskId, s.desc, fieldsSig(s.schema && s.schema.fields)].join('|')).join(';');
+    // 逐条 issue 内容，修一条 + 加一条导致计数不变时仍能刷新。
+    const l = state.lint;
+    const lint = l ? [
+      l.checkedEntries, l.errors, l.warnings,
+      (l.issues || []).map((i) => [i.level, i.code, i.taskId, i.entryId, i.message].join('|')).join(';')
+    ].join('|') : '';
+    const view = [state.selectedTask, state.status, state.sortBy, state.keyword].join('\u0001');
+    return [entries, schemas, lint, view].join('\u0002');
+  }
+
+  function setText(el, text) {
+    const s = String(text ?? '');
+    if (el.textContent !== s) el.textContent = s;
+  }
+
+  function setHtml(el, html) {
+    if (el.dataset.sig !== html) { el.innerHTML = html; el.dataset.sig = html; }
+  }
+
+  function setAttr(el, name, value) {
+    if (el.getAttribute(name) !== String(value)) el.setAttribute(name, String(value));
+  }
+
+  function setHtmlSig(el, html, sig) {
+    if (el.dataset.sig !== sig) { el.innerHTML = html; el.dataset.sig = sig; }
+  }
+
+  function setHidden(el, value) {
+    if (el.hidden !== value) el.hidden = value;
+  }
+
+  function setDisabled(el, value) {
+    if (el.disabled !== value) el.disabled = value;
+  }
+
   function renderCards() {
     const rows = filtered();
-    const amount = rows.reduce((s, e) => s + Number(e.amount || 0), 0);
     const claimed = rows.filter((e) => e.claimedBy).length;
     const withProgress = rows.filter((e) => e.progressCount > 0);
     const avg = withProgress.length ? withProgress.reduce((s, e) => s + latestPercent(e), 0) / withProgress.length : 0;
@@ -191,13 +298,18 @@
     const warnings = state.lint ? state.lint.warnings : 0;
     const cards = [
       ['条目数', rows.length, '共 ' + state.entries.length + ' 条'],
-      ['金额合计', fmtMoney(amount), '单位：元'],
       ['已领取', claimed, claimed + '/' + rows.length + ' 已分配'],
       ['平均进度', Math.round(avg) + '%', withProgress.length + ' 条有进度记录'],
       ['Lint', errors + ' 错误', warnings + ' 警告 · ' + (state.lint ? state.lint.checkedEntries : 0) + ' 条已检查'],
     ];
-    $('cards').innerHTML = cards.map(([label, value, hint]) =>
-      '<div class="card"><div class="label">' + esc(label) + '</div><div class="value">' + esc(value) + '</div><div class="hint">' + esc(hint) + '</div></div>').join('');
+    if (!cardRefs) {
+      $('cards').innerHTML = cards.map(([label]) =>
+        '<div class="card"><div class="label">' + esc(label) + '</div><div class="value"></div><div class="hint"></div></div>').join('');
+      cardRefs = Array.from($('cards').children).map((el) => ({
+        value: el.querySelector('.value'), hint: el.querySelector('.hint')
+      }));
+    }
+    cards.forEach(([, value, hint], i) => { setText(cardRefs[i].value, value); setText(cardRefs[i].hint, hint); });
   }
 
   function latestPercent(e) {
@@ -218,9 +330,9 @@
     return [...new Set([...preferred.filter((k) => found.has(k)), ...[...found].filter((k) => !preferred.includes(k))])];
   }
 
-  function renderTimeline(e) {
-    if (!e.progress || !e.progress.length) return '<span class="muted">暂无进度记录</span>';
-    return '<div class="timeline">' + e.progress.map((p) =>
+  function renderTimeline(list) {
+    if (!list || !list.length) return '<span class="muted">暂无进度记录</span>';
+    return '<div class="timeline">' + list.map((p) =>
       '<div class="timeline-item"><span class="mono">' + esc(p.createdAt.slice(0, 19).replace('T', ' ')) + '</span> · ' +
       esc(p.agent) + (p.percent !== null && p.percent !== undefined ? ' · <b>' + esc(p.percent) + '%</b>' : '') +
       '<div>' + esc(p.note) + '</div>' +
@@ -228,68 +340,236 @@
       '</div>').join('') + '</div>';
   }
 
-  function renderTable() {
-    const rows = filtered();
-    const cols = extraColumns(rows);
-    $('thead').innerHTML = '<tr><th>ID / 标题</th><th>任务</th><th>状态</th><th>领取人</th><th>进度</th><th>金额</th><th>更新</th>' +
-      cols.map((c) => '<th>' + esc(c) + '</th>').join('') + '</tr>';
+  // 行内单元格差异更新：触发按钮节点随行 keyed 复用，进度时间线交给 tbody 外的抽屉。
+  function updateRow(row, e, cols) {
+    const total = 6 + cols.length;
+    while (row.cells.length < total) row.insertCell(-1);
+    while (row.cells.length > total) row.deleteCell(row.cells.length - 1);
+    const pct = latestPercent(e);
+    const parts = row._parts;
+    const label = '进度详情 (' + String((e.progress || []).length) + ')';
+    setText(parts.title, e.title);
+    setText(parts.id, e.id);
+    setText(parts.trigger, label);
+    setAttr(parts.trigger, 'aria-label', label + '：' + e.title);
+    setAttr(parts.trigger, 'data-entry-id', e.id);
+    setAttr(parts.trigger, 'aria-expanded', drawerEntryId === e.id ? 'true' : 'false');
+    setHtml(row.cells[1], e.taskId ? '<span class="badge purple">' + esc(e.taskId) + '</span>' : '<span class="muted">-</span>');
+    setHtml(row.cells[2], statusBadge(e.status));
+    setHtml(row.cells[3], e.claimedBy ? '<span class="badge info">' + esc(e.claimedBy) + '</span>' : '<span class="muted">未领取</span>');
+    setHtml(row.cells[4], '<div>' + esc(pct) + '%</div><div class="bar"><i style="width:' + Math.max(0, Math.min(100, pct)) + '%"></i></div>');
+    setHtml(row.cells[5], esc(String(e.updatedAt || '').slice(0, 19).replace('T', ' ')));
+    cols.forEach((c, i) => setHtml(row.cells[6 + i], renderValue((e.extra || {})[c])));
+  }
+
+  function createRow(e, cols) {
+    const row = document.createElement('tr');
+    row.dataset.entryId = e.id;
+    const first = document.createElement('td');
+    first.innerHTML = '<div class="title"></div><div class="mono muted"></div>' +
+      '<button class="progress-trigger" data-role="progress-trigger" aria-haspopup="dialog" aria-controls="progressDrawer" aria-expanded="false"></button>';
+    row.appendChild(first);
+    for (let i = 1; i < 6 + cols.length; i++) row.insertCell(-1);
+    row.cells[5].className = 'mono muted';
+    row._parts = {
+      title: row.cells[0].querySelector('.title'),
+      id: row.cells[0].querySelector('.mono'),
+      trigger: row.cells[0].querySelector('[data-role="progress-trigger"]')
+    };
+    updateRow(row, e, cols);
+    return row;
+  }
+
+  // 按 filtered() 的 id 顺序做 keyed 复用：位置正确不移动，仅增删移改。
+  function reconcileTable(rows, cols) {
+    const tbody = $('tbody');
+    const wrap = tbody.closest('.table-wrap');
+    const scrollTop = wrap.scrollTop, scrollLeft = wrap.scrollLeft;
+    const active = document.activeElement;
+
+    const headKey = cols.join('\u0001');
+    if (headKey !== lastHeadKey) {
+      $('thead').innerHTML = '<tr><th>ID / 标题</th><th>任务</th><th>状态</th><th>领取人</th><th>进度</th><th>更新</th>' +
+        cols.map((c) => '<th>' + esc(c) + '</th>').join('') + '</tr>';
+      lastHeadKey = headKey;
+    }
+
+    const desired = rows.map((e) => e.id);
+    const wanted = new Set(desired);
+    for (const [id, row] of rowMap) {
+      if (!wanted.has(id)) { row.remove(); rowMap.delete(id); }
+    }
+    desired.forEach((id, idx) => {
+      const e = rows[idx];
+      let row = rowMap.get(id);
+      if (row) updateRow(row, e, cols);
+      else { row = createRow(e, cols); rowMap.set(id, row); }
+      const at = tbody.children[idx];
+      if (row !== at) tbody.insertBefore(row, at || null);
+    });
+
     $('empty').hidden = rows.length > 0;
-    $('tbody').innerHTML = rows.map((e) => {
-      const pct = latestPercent(e);
-      return '<tr>' +
-        '<td><div class="title">' + esc(e.title) + '</div><div class="mono muted">' + esc(e.id) + '</div>' +
-          '<details><summary>进度详情 (' + esc(e.progressCount) + ')</summary>' + renderTimeline(e) + '</details></td>' +
-        '<td>' + (e.taskId ? '<span class="badge purple">' + esc(e.taskId) + '</span>' : '<span class="muted">-</span>') + '</td>' +
-        '<td>' + statusBadge(e.status) + '</td>' +
-        '<td>' + (e.claimedBy ? '<span class="badge info">' + esc(e.claimedBy) + '</span>' : '<span class="muted">未领取</span>') + '</td>' +
-        '<td><div>' + esc(pct) + '%</div><div class="bar"><i style="width:' + Math.max(0, Math.min(100, pct)) + '%"></i></div></td>' +
-        '<td>' + fmtMoney(e.amount) + '</td>' +
-        '<td class="mono muted">' + esc(String(e.updatedAt || '').slice(0, 19).replace('T', ' ')) + '</td>' +
-        cols.map((c) => '<td>' + renderValue((e.extra || {})[c]) + '</td>').join('') +
-        '</tr>';
-    }).join('');
+    wrap.scrollTop = Math.min(scrollTop, Math.max(0, wrap.scrollHeight - wrap.clientHeight));
+    wrap.scrollLeft = scrollLeft;
+    if (active && active.isConnected && document.activeElement !== active) {
+      try { active.focus({ preventScroll: true }); } catch (_) { /* noop */ }
+    }
+  }
+
+  function syncSelect(select, ids, placeholder, current) {
+    const hadFocus = document.activeElement === select;
+    const existing = Array.from(select.options).map((o) => o.value).filter(Boolean);
+    if (existing.join('\u0001') !== ids.join('\u0001')) {
+      select.innerHTML = '<option value="">' + placeholder + '</option>' +
+        ids.map((id) => '<option value="' + esc(id) + '">' + esc(id) + '</option>').join('');
+    }
+    const next = ids.includes(current) ? current : '';
+    if (select.value !== next) select.value = next;
+    if (hadFocus && document.activeElement !== select) {
+      try { select.focus({ preventScroll: true }); } catch (_) { /* noop */ }
+    }
+    return select.value;
+  }
+
+  function syncFilters() {
+    state.selectedTask = syncSelect($('taskFilter'), taskIds(), '全部任务', state.selectedTask);
+    state.status = syncSelect($('statusFilter'), statusIds(), '全部状态', $('statusFilter').value || state.status);
+    state.sortBy = $('sortBy').value;
   }
 
   function renderSchemas() {
     const ids = taskIds();
-    if (!ids.length) { $('schemas').innerHTML = '<span class="muted">暂无任务架构，可用 ledger_set_schema 注册</span>'; return; }
-    $('schemas').innerHTML = ids.map((id) => {
-      const s = state.schemas.find((x) => x.taskId === id);
-      const fields = s && s.schema && s.schema.fields ? Object.keys(s.schema.fields) : [];
-      return '<div class="chip"><span class="badge purple">' + esc(id) + '</span> ' + esc(fields.join(', ') || '无字段') + '</div>';
-    }).join('');
+    const html = !ids.length
+      ? '<span class="muted">暂无任务架构，可用 ledger_set_schema 注册</span>'
+      : ids.map((id) => {
+          const s = state.schemas.find((x) => x.taskId === id);
+          const fields = s && s.schema && s.schema.fields ? Object.keys(s.schema.fields) : [];
+          return '<div class="chip"><span class="badge purple">' + esc(id) + '</span> ' + esc(fields.join(', ') || '无字段') + '</div>';
+        }).join('');
+    if (html !== lastSchemasHtml) { $('schemas').innerHTML = html; lastSchemasHtml = html; }
   }
 
   function renderLint() {
     const l = state.lint;
-    if (!l) { $('lint').textContent = '暂无检查结果'; return; }
-    const ok = (l.errors || 0) === 0;
-    let html = '<div style="margin-bottom:8px">' +
-      '<span class="badge ' + (ok ? 'good' : 'bad') + '">' + (ok ? '通过' : l.errors + ' 错误') + '</span> ' +
-      '<span class="badge warn">' + (l.warnings || 0) + ' 警告</span></div>';
-    if (!l.issues || !l.issues.length) html += '<div class="muted">没有发现问题</div>';
-    else html += l.issues.map((i) => '<div class="issue ' + esc(i.level) + '"><b>' + esc(i.code) + '</b> ' +
-      (i.taskId ? '[' + esc(i.taskId) + '] ' : '') + (i.entryId ? '[' + esc(i.entryId) + '] ' : '') + esc(i.message) + '</div>').join('');
-    $('lint').innerHTML = html;
+    let html;
+    if (!l) {
+      html = '暂无检查结果';
+    } else {
+      const ok = (l.errors || 0) === 0;
+      html = '<div style="margin-bottom:8px">' +
+        '<span class="badge ' + (ok ? 'good' : 'bad') + '">' + (ok ? '通过' : l.errors + ' 错误') + '</span> ' +
+        '<span class="badge warn">' + (l.warnings || 0) + ' 警告</span></div>';
+      if (!l.issues || !l.issues.length) html += '<div class="muted">没有发现问题</div>';
+      else html += l.issues.map((i) => '<div class="issue ' + esc(i.level) + '" role="listitem"><b>' + esc(i.code) + '</b> ' +
+        (i.taskId ? '[' + esc(i.taskId) + '] ' : '') + (i.entryId ? '[' + esc(i.entryId) + '] ' : '') + esc(i.message) + '</div>').join('');
+    }
+    if (html !== lastLintHtml) {
+      const el = $('lint');
+      if (!l) el.textContent = html; else el.innerHTML = html;
+      lastLintHtml = html;
+    }
+  }
+
+  // 抽屉浮层路径：全部瞬态留在渲染层，不写 state / signature，不调用 render()。
+  function progressSig(e) {
+    if (!e) return 'missing';
+    return (e.progress || []).map((p) => [
+      p.id, p.percent, p.note, p.agent, p.createdAt, extraSig(p.extra)
+    ].join('|')).join(';');
+  }
+
+  function updateDrawerContent() {
+    if (drawerEntryId === null) return;
+    const e = state.entries.find((x) => x.id === drawerEntryId);
+    const scroll = drawerBody.scrollTop;
+    if (!e) {
+      setText($('drawerMeta'), '该条目已不在当前数据中');
+      setHtmlSig($('drawerTimeline'), '', 'missing');
+      setHidden($('drawerEmpty'), true);
+      setHidden($('drawerPager'), true);
+      setText($('drawerPageInfo'), '');
+    } else {
+      const list = e.progress || [];
+      const n = list.length;
+      const totalPages = Math.max(1, Math.ceil(n / PAGE_SIZE));
+      // 唯一允许改 page 的情形：数据减少导致越界。
+      if (drawerPage > totalPages - 1) drawerPage = totalPages - 1;
+      setText($('drawerMeta'), e.title + ' · 共 ' + n + ' 条进度记录');
+      setHtmlSig($('drawerTimeline'), n ? renderTimeline(list.slice(drawerPage * PAGE_SIZE, drawerPage * PAGE_SIZE + PAGE_SIZE)) : '',
+        e.id + '|' + drawerPage + '|' + progressSig(e));
+      setHidden($('drawerEmpty'), n !== 0);
+      setHidden($('drawerPager'), n <= PAGE_SIZE);
+      if (n > PAGE_SIZE) {
+        setText($('drawerPageInfo'), '第 ' + (drawerPage + 1) + ' / ' + totalPages + ' 页 · 共 ' + n + ' 条进度记录');
+        setDisabled($('drawerPrev'), drawerPage === 0);
+        setDisabled($('drawerNext'), drawerPage >= totalPages - 1);
+        setAttr($('drawerPrev'), 'aria-label', '上一页，第 ' + Math.max(1, drawerPage) + ' 页，共 ' + totalPages + ' 页');
+        setAttr($('drawerNext'), 'aria-label', '下一页，第 ' + Math.min(totalPages, drawerPage + 2) + ' 页，共 ' + totalPages + ' 页');
+      }
+    }
+    drawerBody.scrollTop = Math.min(scroll, Math.max(0, drawerBody.scrollHeight - drawerBody.clientHeight));
+  }
+
+  function openDrawer(id, btn) {
+    drawerEntryId = id;
+    drawerPage = 0;
+    drawerScroll = 0;
+    lastTrigger = btn || null;
+    const triggers = Array.from(document.querySelectorAll('[data-role="progress-trigger"]'));
+    lastTriggerIndex = triggers.indexOf(btn);
+    if (lastTriggerIndex < 0) lastTriggerIndex = triggers.length;
+    if (lastTrigger) setAttr(lastTrigger, 'aria-expanded', 'true');
+    document.querySelectorAll('header, main, footer').forEach((el) => { el.inert = true; });
+    updateDrawerContent();
+    if (!drawer.open) drawer.showModal();
+    $('drawerClose').focus({ preventScroll: true });
+  }
+
+  function closeDrawer() {
+    if (drawerEntryId === null && !drawer.open) return;
+    if (drawer.open) drawer.close();
+    if (lastTrigger && lastTrigger.isConnected) setAttr(lastTrigger, 'aria-expanded', 'false');
+    // 先移除 inert，再聚焦（顺序不可颠倒）。
+    document.querySelectorAll('header, main, footer').forEach((el) => { el.inert = false; });
+    const triggers = Array.from(document.querySelectorAll('[data-role="progress-trigger"]'));
+    let target = lastTrigger && lastTrigger.isConnected ? lastTrigger : null;
+    if (!target && triggers.length) {
+      target = triggers[Math.min(Math.max(lastTriggerIndex, 0), triggers.length - 1)] || triggers[triggers.length - 1];
+    }
+    if (!target) target = $('refresh');
+    drawerEntryId = null;
+    drawerPage = 0;
+    drawerScroll = 0;
+    lastTrigger = null;
+    lastTriggerIndex = -1;
+    try { target.focus({ preventScroll: true }); } catch (_) { /* noop */ }
+  }
+
+  function gotoPage(delta) {
+    const e = state.entries.find((x) => x.id === drawerEntryId);
+    if (!e) return;
+    const totalPages = Math.max(1, Math.ceil((e.progress || []).length / PAGE_SIZE));
+    const next = Math.max(0, Math.min(totalPages - 1, drawerPage + delta));
+    if (next === drawerPage) return;
+    drawerPage = next;
+    updateDrawerContent();
+    const active = document.activeElement;
+    if (active && active.disabled) $('drawerClose').focus({ preventScroll: true });
+    else if (active && active.isConnected) active.focus({ preventScroll: true });
   }
 
   function render() {
-    const select = $('taskFilter');
-    const ids = taskIds();
-    const current = select.value;
-    select.innerHTML = '<option value="">全部任务</option>' + ids.map((id) => '<option value="' + esc(id) + '">' + esc(id) + '</option>').join('');
-    select.value = ids.includes(current) ? current : '';
-    state.selectedTask = select.value;
-
-    const statusSelect = $('statusFilter');
-    const statuses = statusIds();
-    const currentStatus = statusSelect.value || state.status;
-    statusSelect.innerHTML = '<option value="">全部状态</option>' + statuses.map((s) => '<option value="' + esc(s) + '">' + esc(s) + '</option>').join('');
-    statusSelect.value = statuses.includes(currentStatus) ? currentStatus : '';
-    state.status = statusSelect.value;
-    state.sortBy = $('sortBy').value;
-
-    renderCards(); renderTable(); renderSchemas(); renderLint();
+    syncFilters();
+    const sig = signature();
+    if (sig === lastSignature) return;
+    lastSignature = sig;
+    renderCards();
+    const rows = filtered();
+    reconcileTable(rows, extraColumns(rows));
+    renderSchemas();
+    renderLint();
+    // 数据路径可更新抽屉内容，但绝不重建容器、不关抽屉、不改焦点/滚动/页码（越界 clamp 除外）。
+    if (drawerEntryId !== null && drawer.open) updateDrawerContent();
   }
 
   $('refresh').addEventListener('click', load);
@@ -298,6 +578,33 @@
   $('sortBy').addEventListener('change', (e) => { state.sortBy = e.target.value; render(); });
   $('keyword').addEventListener('input', (e) => { state.keyword = e.target.value; render(); });
   $('autoRefresh').addEventListener('change', () => { /* polling checks this each tick */ });
+  // 浮层路径：只驱动抽屉 DOM，不触发 render() / reconcileTable()。
+  $('tbody').addEventListener('click', (e) => {
+    const btn = e.target && e.target.closest && e.target.closest('[data-role="progress-trigger"]');
+    if (!btn || !$('tbody').contains(btn)) return;
+    const id = btn.dataset.entryId;
+    if (id) openDrawer(id, btn);
+  });
+  $('drawerClose').addEventListener('click', closeDrawer);
+  $('drawerPrev').addEventListener('click', () => gotoPage(-1));
+  $('drawerNext').addEventListener('click', () => gotoPage(1));
+  // 点击原生 ::backdrop 时事件目标是 dialog 本身（内部有 .drawer-inner 包裹，不会误判）。
+  drawer.addEventListener('click', (e) => { if (e.target === drawer) closeDrawer(); });
+  drawer.addEventListener('cancel', (e) => { e.preventDefault(); closeDrawer(); });
+  drawer.addEventListener('close', () => { if (drawerEntryId !== null) closeDrawer(); });
+  drawerBody.addEventListener('scroll', () => { drawerScroll = drawerBody.scrollTop; });
+  document.addEventListener('keydown', (e) => {
+    if (!drawer.open) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeDrawer(); return; }
+    if (e.key !== 'Tab') return;
+    const focusables = Array.from(drawer.querySelectorAll('button:not([disabled]), [tabindex="0"], a[href]'))
+      .filter((el) => !el.hidden && el.getClientRects().length > 0);
+    if (!focusables.length) { e.preventDefault(); return; }
+    const first = focusables[0], last = focusables[focusables.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey && (active === first || !drawer.contains(active))) { e.preventDefault(); last.focus({ preventScroll: true }); }
+    else if (!e.shiftKey && (active === last || !drawer.contains(active))) { e.preventDefault(); first.focus({ preventScroll: true }); }
+  });
   setInterval(() => { if ($('autoRefresh').checked) load(); }, 5000);
   load();
 })();
