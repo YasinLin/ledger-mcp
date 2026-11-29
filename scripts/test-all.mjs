@@ -43,8 +43,8 @@ async function stdioTests() {
   try {
     const tools = await client.listTools();
     const names = tools.tools.map((t) => t.name).sort();
-    assert.equal(names.length, 15, 'expect 15 tools, got ' + names.join(','));
-    for (const n of ['create', 'list', 'get', 'update', 'delete', 'audit', 'approve', 'stats', 'claim', 'unclaim', 'log', 'progress', 'set_schema', 'schema', 'lint']) {
+    assert.equal(names.length, 24, 'expect 24 tools, got ' + names.join(','));
+    for (const n of ['create', 'list', 'get', 'update', 'delete', 'audit', 'approve', 'stats', 'claim', 'unclaim', 'log', 'progress', 'set_schema', 'schema', 'lint', 'subtask_list', 'subtask_claim', 'subtask_update', 'subtask_log', 'subtask_unclaim', 'subtask_insert', 'task_config_get', 'task_config_set', 'task_config_delete']) {
       assert.ok(names.includes(n), 'missing tool ' + n);
     }
 
@@ -55,16 +55,40 @@ async function stdioTests() {
     const dup = jsonText(await client.callTool({ name: 'create', arguments: { title: '自测任务', category: '测试', amount: 99, taskId: 'selftest', createdBy: 'other' } }));
     assert.equal(dup.id, created.id, 'idempotent create');
 
-    const claimed = await client.callTool({ name: 'claim', arguments: { id: created.id, agent: 'architect' } });
-    assert.equal(claimed.isError, undefined, 'claim ok');
-    const conflict = await client.callTool({ name: 'claim', arguments: { id: created.id, agent: 'programmer' } });
+    const badAgent = await client.callTool({ name: 'claim', arguments: { id: created.id, agent: 'architect' } });
+    assert.equal(badAgent.isError, true, 'claim rejects non-session agent');
+    assert.match(text(badAgent), /INVALID_AGENT/);
+
+    const claimedRes = jsonText(await client.callTool({ name: 'claim', arguments: { id: created.id, agent: 'ses_test_architect_001', nick: '架构师' } }));
+    assert.equal(claimedRes.claimedBy, 'ses_test_architect_001', 'claimedBy session id');
+    assert.equal(claimedRes.claimedNick, '架构师', 'claimedNick stored');
+
+    const conflict = await client.callTool({ name: 'claim', arguments: { id: created.id, agent: 'ses_test_programmer_002', nick: '程序员' } });
     assert.equal(conflict.isError, true, 'second claim conflict');
     assert.match(text(conflict), /CONFLICT/);
+
+    const idem = jsonText(await client.callTool({ name: 'claim', arguments: { id: created.id, agent: 'ses_test_architect_001', nick: '架构师2' } }));
+    assert.equal(idem.claimedNick, '架构师2', 'idempotent claim updates nick');
+
+    const listedClaim = jsonText(await client.callTool({ name: 'list', arguments: { keyword: '自测任务' } }));
+    assert.equal(listedClaim.entries[0].claimedBy, 'ses_test_architect_001', 'list returns claimedBy');
+    assert.equal(listedClaim.entries[0].claimedNick, '架构师2', 'list returns claimedNick');
 
     const logged = jsonText(await client.callTool({ name: 'log', arguments: { entryId: created.id, agent: 'architect', percent: 42, note: '方案完成' } }));
     assert.ok(logged.id.startsWith('PL-'), 'progress id');
     const progress = jsonText(await client.callTool({ name: 'progress', arguments: { entryId: created.id } }));
     assert.match(JSON.stringify(progress), /方案完成/);
+
+    const badUnclaim = await client.callTool({ name: 'unclaim', arguments: { id: created.id, agent: 'not-a-session' } });
+    assert.equal(badUnclaim.isError, true, 'unclaim rejects non-session agent');
+    assert.match(text(badUnclaim), /INVALID_AGENT/);
+    const wrongUnclaim = await client.callTool({ name: 'unclaim', arguments: { id: created.id, agent: 'ses_test_programmer_002' } });
+    assert.equal(wrongUnclaim.isError, true, 'unclaim conflict for other agent');
+    const unclaimed = jsonText(await client.callTool({ name: 'unclaim', arguments: { id: created.id, agent: 'ses_test_architect_001' } }));
+    assert.equal(unclaimed.claimedBy, undefined, 'unclaim clears claimedBy');
+    assert.equal(unclaimed.claimedNick, undefined, 'unclaim clears claimedNick');
+    const reclaimed = jsonText(await client.callTool({ name: 'claim', arguments: { id: created.id, agent: 'ses_test_architect_001', nick: '架构师' } }));
+    assert.equal(reclaimed.claimedBy, 'ses_test_architect_001');
 
     await client.callTool({ name: 'set_schema', arguments: { taskId: 'selftest', schema: { fields: { owner: { type: 'string', required: true }, priority: { type: 'enum', enum: ['low', 'high'] } }, required: ['owner'] } } });
     const bad = await client.callTool({ name: 'create', arguments: { title: '缺字段任务', category: '测试', taskId: 'selftest', extra: { priority: 'urgent' } } });
@@ -93,6 +117,101 @@ async function stdioTests() {
     const schemas = jsonText(await client.callTool({ name: 'lint', arguments: { schemasOnly: true } }));
     assert.equal(schemas.checked, 1);
     assert.equal(schemas.ok, true);
+
+    // --- 子任务 + 依赖（合成模板，非建站流程）---
+    const SUBTASK_TASK = 'subtask-selftest';
+    const goodSubtaskSchema = {
+      desc: '子任务自测（合成示例）',
+      fields: { note_ref: { type: 'string', label: '备注引用' } },
+      subtasks: [
+        { key: 'collect', label: '收集', desc: '起点', depends_on: [], required: true },
+        { key: 'draft', label: '初稿', desc: '等收集', depends_on: ['collect'], required: true },
+        { key: 'review', label: '复核', desc: '与初稿并行', depends_on: ['collect'], required: true },
+        { key: 'final', label: '定稿', desc: '等二者', depends_on: ['draft', 'review'], required: true }
+      ]
+    };
+    await client.callTool({ name: 'set_schema', arguments: { taskId: SUBTASK_TASK, schema: goodSubtaskSchema } });
+    const schemaWithSub = jsonText(await client.callTool({ name: 'schema', arguments: { taskId: SUBTASK_TASK } }));
+    assert.equal(schemaWithSub.schema.subtasks.length, 4, 'schema returns subtasks template');
+    assert.equal(schemaWithSub.schema.subtasks[0].key, 'collect');
+    assert.deepEqual(schemaWithSub.schema.subtasks[0].depends_on, []);
+
+    const dupSchema = await client.callTool({ name: 'set_schema', arguments: { taskId: SUBTASK_TASK, schema: { subtasks: [
+      { key: 'collect', label: 'A', depends_on: [] },
+      { key: 'collect', label: 'B', depends_on: [] }
+    ] } } });
+    assert.equal(dupSchema.isError, true, 'duplicate step key rejected');
+    assert.match(text(dupSchema), /INVALID_SCHEMA/);
+
+    await client.callTool({ name: 'set_schema', arguments: { taskId: SUBTASK_TASK, schema: { subtasks: [
+      { key: 'step_a', label: 'A', depends_on: ['step_b'], required: true },
+      { key: 'step_b', label: 'B', depends_on: ['step_a'], required: true }
+    ] } } });
+    const cycleLint = jsonText(await client.callTool({ name: 'lint', arguments: { schemasOnly: true } }));
+    assert.ok(cycleLint.errors.some((x) => x.code === 'SUBTASK_CYCLE'), 'lint detects subtask cycle');
+    await client.callTool({ name: 'set_schema', arguments: { taskId: SUBTASK_TASK, schema: goodSubtaskSchema } });
+
+    const parent = jsonText(await client.callTool({ name: 'create', arguments: { title: '子任务父条目', category: '测试', taskId: SUBTASK_TASK, createdBy: 'tester' } }));
+    const subList = jsonText(await client.callTool({ name: 'subtask_list', arguments: { entryId: parent.id } }));
+    assert.equal(subList.items.length, 4, 'subtask_list materializes template');
+    assert.deepEqual(subList.items.map((x) => x.stepKey), ['collect', 'draft', 'review', 'final'], 'template order');
+    assert.ok(subList.items.every((x) => x.status === 'todo' && x.percent === 0), 'new rows are todo/0');
+    assert.equal(subList.items[0].ready, true, 'root step ready');
+    assert.equal(subList.items[1].ready, false, 'blocked step not ready');
+    assert.deepEqual(subList.items[3].blockedBy, ['初稿', '复核'], 'blockedBy uses labels');
+
+    const terminal = jsonText(await client.callTool({ name: 'create', arguments: { title: '终态父条目', category: '测试', taskId: SUBTASK_TASK, status: 'confirmed', createdBy: 'tester' } }));
+    const terminalList = jsonText(await client.callTool({ name: 'subtask_list', arguments: { entryId: terminal.id } }));
+    assert.ok(terminalList.items.every((x) => x.status === 'done' && x.percent === 100), 'terminal parent seeds done/100');
+
+    const badStep = await client.callTool({ name: 'subtask_claim', arguments: { entryId: parent.id, stepKey: 'write', agent: 'ses_test_a' } });
+    assert.equal(badStep.isError, true, 'invalid step rejected');
+    assert.match(text(badStep), /INVALID_STEP/);
+    assert.match(text(badStep), /collect, draft, review, final/);
+    assert.match(text(badStep), /schema/);
+
+    const claimA = jsonText(await client.callTool({ name: 'subtask_claim', arguments: { entryId: parent.id, stepKey: 'draft', agent: 'ses_test_a', nick: '甲' } }));
+    assert.equal(claimA.claimedBy, 'ses_test_a');
+    assert.equal(claimA.claimedNick, '甲');
+    assert.ok(claimA.warnings && claimA.warnings.some((w) => /前置/.test(w)), 'soft dependency warning');
+    const claimB = jsonText(await client.callTool({ name: 'subtask_claim', arguments: { entryId: parent.id, stepKey: 'review', agent: 'ses_test_b', nick: '乙' } }));
+    assert.equal(claimB.claimedBy, 'ses_test_b', 'parallel claim on another step');
+    const conflictClaim = await client.callTool({ name: 'subtask_claim', arguments: { entryId: parent.id, stepKey: 'draft', agent: 'ses_test_b' } });
+    assert.equal(conflictClaim.isError, true, 'step claim conflict');
+    assert.match(text(conflictClaim), /CONFLICT/);
+
+    const subLog = jsonText(await client.callTool({ name: 'subtask_log', arguments: { entryId: parent.id, stepKey: 'draft', note: '初稿写到一半', percent: 60, agent: 'ses_test_a' } }));
+    assert.equal(subLog.subtask.status, 'doing');
+    assert.equal(subLog.subtask.percent, 60);
+    const subProgress = jsonText(await client.callTool({ name: 'progress', arguments: { entryId: parent.id } }));
+    const tagged = subProgress.entries.find((x) => x.note === '初稿写到一半');
+    assert.ok(tagged, 'subtask log appended to progress_log');
+    assert.equal(tagged.extra.step_key, 'draft');
+    const subLog100 = jsonText(await client.callTool({ name: 'subtask_log', arguments: { entryId: parent.id, stepKey: 'draft', note: '初稿完成', percent: 100, agent: 'ses_test_a' } }));
+    assert.equal(subLog100.subtask.status, 'done');
+    assert.equal(subLog100.subtask.percent, 100);
+    const afterLog = jsonText(await client.callTool({ name: 'subtask_list', arguments: { entryId: parent.id } }));
+    assert.equal(afterLog.items.find((x) => x.stepKey === 'final').ready, false, 'no auto flow on dependency');
+
+    const doneUpdate = jsonText(await client.callTool({ name: 'subtask_update', arguments: { entryId: parent.id, stepKey: 'final', status: 'done' } }));
+    assert.equal(doneUpdate.percent, 100, 'status done forces 100');
+    const todoUpdate = jsonText(await client.callTool({ name: 'subtask_update', arguments: { entryId: parent.id, stepKey: 'final', status: 'todo' } }));
+    assert.equal(todoUpdate.percent, 0, 'status todo resets 0');
+    const staleUpdate = await client.callTool({ name: 'subtask_update', arguments: { entryId: parent.id, stepKey: 'final', status: 'done', version: 0 } });
+    assert.equal(staleUpdate.isError, true, 'subtask version conflict');
+    assert.match(text(staleUpdate), /CONFLICT/);
+    const badExtra = await client.callTool({ name: 'subtask_update', arguments: { entryId: parent.id, stepKey: 'final', extra: { BadKey: 1 } } });
+    assert.equal(badExtra.isError, true, 'subtask extra must be snake_case');
+    assert.match(text(badExtra), /INVALID_FIELDS/);
+    const goodExtra = jsonText(await client.callTool({ name: 'subtask_update', arguments: { entryId: parent.id, stepKey: 'final', extra: { note_ref: 'x' } } }));
+    assert.equal(goodExtra.extra.note_ref, 'x');
+
+    const wrongSubUnclaim = await client.callTool({ name: 'subtask_unclaim', arguments: { entryId: parent.id, stepKey: 'draft', agent: 'ses_test_b' } });
+    assert.equal(wrongSubUnclaim.isError, true, 'unclaim ownership check');
+    assert.match(text(wrongSubUnclaim), /CONFLICT/);
+    const goodSubUnclaim = jsonText(await client.callTool({ name: 'subtask_unclaim', arguments: { entryId: parent.id, stepKey: 'draft', agent: 'ses_test_a' } }));
+    assert.equal(goodSubUnclaim.claimedBy, null);
+    assert.equal(goodSubUnclaim.claimedNick, null);
 
     // --- 新增：自定义幂等键 ---
     const keyed = jsonText(await client.callTool({ name: 'create', arguments: { title: '按 key 创建', category: '测试', dedupeKey: 'run-42' } }));
@@ -125,7 +244,7 @@ async function stdioTests() {
     const listText = text(await client.callTool({ name: 'list', arguments: { keyword: '格式检查' } }));
     assert.equal(listText.trim()[0], '{', 'list output should be pure JSON');
 
-    console.log('stdio: 15 tools + CRUD/idempotency/claim/progress/schema/lock/stats/lint/filters/patch/format OK');
+    console.log('stdio: 24 tools + CRUD/idempotency/claim/progress/schema/lock/stats/lint/filters/patch/format/subtasks/insert/task-config/delete OK');
   } finally {
     await client.close();
     for (const suffix of ['', '-wal', '-shm']) {
@@ -165,8 +284,10 @@ async function httpTests() {
     assert.equal(dash.ok, true, 'dashboard with token');
     const dashHtml = await dash.text();
     assert.match(dashHtml, /Ledger Dashboard/);
-    assert.match(dashHtml, /statusFilter/, 'dashboard has status filter');
+    assert.match(dashHtml, /statusFilter|全部状态/, 'dashboard has status filter');
     assert.match(dashHtml, /sortBy/, 'dashboard has time sort');
+    assert.match(dashHtml, /sub-strip/, 'dashboard has subtask strip');
+    assert.match(dashHtml, /BASE_LABELS/, 'dashboard has Chinese field labels');
     const share = await fetch(`${base}/share?token=${encodeURIComponent(token)}`);
     assert.equal(share.ok, true, 'share with token');
     assert.match(await share.text(), /共享配置生成器/);
@@ -176,12 +297,31 @@ async function httpTests() {
     });
     await client.connect(transport);
     const tools = await client.listTools();
-    assert.equal(tools.tools.length, 15, 'HTTP exposes 15 tools');
+    assert.equal(tools.tools.length, 24, 'HTTP exposes 24 tools');
     const created = jsonText(await client.callTool({ name: 'create', arguments: { title: 'HTTP 自测', category: '测试', amount: 1, createdBy: 'remote-agent' } }));
     assert.ok(created.id.startsWith('LE-'));
     const listed = jsonText(await client.callTool({ name: 'list', arguments: { keyword: 'HTTP' } }));
     assert.match(JSON.stringify(listed), /HTTP 自测/);
-    console.log('http: auth/health/dashboard/share + MCP tools OK');
+
+    // --- HTTP 侧：子任务进度进入 dashboard API ---
+    await client.callTool({ name: 'set_schema', arguments: { taskId: 'subtask-http', schema: { subtasks: [
+      { key: 's1', label: '甲', depends_on: [], required: true },
+      { key: 's2', label: '乙', depends_on: ['s1'], required: true }
+    ] } } });
+    const httpParent = jsonText(await client.callTool({ name: 'create', arguments: { title: 'HTTP 子任务父条目', category: '测试', taskId: 'subtask-http' } }));
+    await client.callTool({ name: 'subtask_list', arguments: { entryId: httpParent.id } });
+    await client.callTool({ name: 'subtask_update', arguments: { entryId: httpParent.id, stepKey: 's1', status: 'done' } });
+    await client.callTool({ name: 'subtask_update', arguments: { entryId: httpParent.id, stepKey: 's2', status: 'doing', percent: 50 } });
+    const dashRes = await fetch(`${base}/api/dashboard?token=${encodeURIComponent(token)}`);
+    const dashJson = await dashRes.json();
+    const httpEntry = dashJson.find((x) => x.id === httpParent.id);
+    assert.ok(httpEntry, 'dashboard contains subtask parent');
+    assert.equal(httpEntry.subtaskTotal, 2);
+    assert.equal(httpEntry.subtaskDone, 1);
+    assert.equal(httpEntry.subtaskProgress, 75);
+    assert.equal(httpEntry.subtasks.length, 2);
+    assert.equal(httpEntry.progressAvg, 75);
+    console.log('http: auth/health/dashboard/share + MCP tools + subtask progress OK');
   } catch (err) {
     console.error('http test logs:\n' + logs);
     throw err;

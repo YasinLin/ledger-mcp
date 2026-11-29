@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>子任务 + 依赖 看板原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7fb; --panel: #fff; --panel-alt: #f9fafb; --line: #e5e7eb; --line-soft: #eef2f7;
+      --text: #1f2937; --muted: #6b7280; --accent: #2563eb; --accent-soft: #eff6ff;
+      --ok: #166534; --ok-bg: #dcfce7; --warn: #92400e; --warn-bg: #fef3c7;
+      --bad: #991b1b; --bad-bg: #fee2e2; --info: #1d4ed8; --info-bg: #dbeafe;
+      --purple: #6d28d9; --purple-bg: #ede9fe; --radius: 14px;
+      --shadow: 0 1px 2px rgba(15,23,42,.04), 0 8px 24px rgba(15,23,42,.04);
+    }
+    * { box-sizing: border-box; }
+    [v-cloak] { display: none !important; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+    body { margin: 0; font: 14px/1.5 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+    header { padding: 22px 20px 6px; max-width: 1400px; margin: 0 auto; }
+    h1 { margin: 0; font-size: 26px; }
+    .sub { color: var(--muted); margin-top: 4px; }
+    .wrap { max-width: 1400px; margin: 0 auto; padding: 14px 20px 50px; display: grid; gap: 16px; }
+    .proto-note { background: var(--warn-bg); color: var(--warn); border: 1px solid #fcd34d; padding: 10px 14px; border-radius: 10px; font-size: 13px; }
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; }
+    .panel h2 { margin: 0 0 12px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+    .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .panel-head h2 { margin: 0; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 16px; }
+    .card .label { color: var(--muted); font-size: 12px; }
+    .card .value { font-size: 26px; font-weight: 600; margin-top: 3px; font-variant-numeric: tabular-nums; }
+    .card .hint { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+    .controls label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+    select, input[type=text], button { min-height: 38px; padding: 7px 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel-alt); color: var(--text); font: inherit; }
+    button { cursor: pointer; font-weight: 500; }
+    button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.primary:hover:not(:disabled) { background: #1d4ed8; color: #fff; }
+    button.mini { min-height: 26px; padding: 3px 9px; font-size: 12px; border-radius: 999px; }
+    .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; background: var(--line-soft); white-space: nowrap; }
+    .badge.good { background: var(--ok-bg); color: var(--ok); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn); }
+    .badge.info { background: var(--info-bg); color: var(--info); }
+    .badge.purple { background: var(--purple-bg); color: var(--purple); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+    .muted { color: var(--muted); }
+    .table-wrap { overflow: auto; }
+    table { width: 100%; border-collapse: separate; border-spacing: 0; min-width: 900px; }
+    th, td { padding: 12px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; font-size: 13px; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; white-space: nowrap; background: var(--panel); box-shadow: inset 0 -1px 0 var(--line); }
+    .title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .title { font-weight: 500; }
+    .bar { height: 7px; background: var(--line); border-radius: 999px; overflow: hidden; margin-top: 5px; min-width: 90px; }
+    .bar > i { display: block; height: 100%; background: linear-gradient(90deg,#3b82f6,#22c55e); }
+    /* subtask strip */
+    .sub-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+    .sub-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); background: var(--panel-alt); cursor: pointer; }
+    .sub-chip:hover { border-color: var(--accent); }
+    .sub-chip.done { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+    .sub-chip.doing { background: var(--info-bg); color: var(--info); border-color: transparent; }
+    .sub-chip.locked { border-style: dashed; color: var(--muted); background: transparent; }
+    .sub-chip .pct { font-variant-numeric: tabular-nums; opacity: .8; }
+    .sub-chip .who { font-size: 11px; padding: 0 5px; border-radius: 999px; background: rgba(127,127,127,.14); }
+    .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+    /* detail */
+    .detail-row > td { padding: 0; background: var(--panel-alt); }
+    .detail-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; padding: 14px 16px; }
+    @media (max-width: 900px) { .detail-grid { grid-template-columns: 1fr; } }
+    .detail-box { background: var(--panel); border: 1px solid var(--line-soft); border-radius: 10px; padding: 12px; }
+    .detail-box h3 { margin: 0 0 10px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    .sub-row { display: grid; grid-template-columns: 1.3fr 90px 110px 1fr; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
+    .sub-row:last-child { border-bottom: none; }
+    .sub-row .acts { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; }
+    .lock-note { font-size: 11px; color: var(--warn); }
+    .field-row { display: flex; gap: 8px; padding: 5px 0; font-size: 13px; border-bottom: 1px dashed var(--line-soft); }
+    .field-row:last-child { border-bottom: none; }
+    .field-row .k { color: var(--muted); min-width: 92px; }
+    .field-row .v { word-break: break-word; }
+    /* DAG */
+    .dag { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+    .stage { flex: 1 1 150px; min-width: 140px; background: var(--panel-alt); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+    .stage .stage-h { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+    .stage .node { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; margin-bottom: 6px; font-size: 12px; }
+    .stage .node:last-child { margin-bottom: 0; }
+    .node .dep { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+    .schema-pre { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; line-height: 1.5; background: var(--panel-alt); border: 1px solid var(--line-soft); border-radius: 8px; padding: 10px; overflow: auto; max-height: 220px; white-space: pre; margin: 0; }
+    .toast { position: fixed; right: 18px; bottom: 18px; display: grid; gap: 8px; z-index: 20; max-width: 360px; }
+    .toast div { padding: 10px 14px; border-radius: 10px; font-size: 13px; box-shadow: var(--shadow); }
+    .toast .ok { background: var(--ok-bg); color: var(--ok); }
+    .toast .warn { background: var(--warn-bg); color: var(--warn); }
+    .toast .err { background: var(--bad-bg); color: var(--bad); }
+    .viewtabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .viewtabs button { min-height: 34px; padding: 5px 14px; border-radius: 999px; }
+    .viewtabs button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .guide-step { display: flex; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
+    .guide-step:last-child { border-bottom: none; }
+    .guide-step .n { flex: 0 0 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-size: 12px; font-weight: 600; }
+    .guide-step .body { flex: 1; min-width: 0; }
+    .guide-step .body > div:first-child { font-weight: 500; }
+    .code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; line-height: 1.55; background: var(--panel-alt); border: 1px solid var(--line-soft); border-radius: 8px; padding: 10px 12px; overflow: auto; white-space: pre; margin: 8px 0 0; }
+    .foot { color: var(--muted); font-size: 12px; text-align: center; padding: 4px 0 10px; }
+  </style>
+</head>
+<body>
+<div id="app" v-cloak>
+  <header>
+    <h1>🧩 子任务 + 依赖 看板原型</h1>
+    <div class="sub">通用能力演示 · 零内置步骤 · 模板由 agent 注册 · 列表只显示状态，依赖只在模板里定义</div>
+  </header>
+  <main class="wrap">
+    <div class="proto-note">这是静态原型（数据存在浏览器内存里，不连后端）。用来确认「子任务 + 依赖」的展示与交互，不是最终实现。</div>
+
+    <div class="viewtabs">
+      <button :class="{active: view==='board'}" @click="view='board'">📋 看板视图</button>
+      <button :class="{active: view==='guide'}" @click="view='guide'">🛠 Agent 怎么建结构</button>
+    </div>
+
+    <template v-if="view==='board'">
+    <section class="panel">
+      <div class="controls">
+        <label>查看任务模板
+          <select v-model="currentTask">
+            <option v-for="t in taskList" :key="t" :value="t">{{ t }} · {{ schemas[t].desc }}</option>
+          </select>
+        </label>
+        <label>当前 Agent
+          <select v-model="currentAgent">
+            <option v-for="a in agents" :key="a.id" :value="a">{{ a.nick }}（{{ a.id }}）</option>
+          </select>
+        </label>
+        <label>子任务筛选
+          <select v-model="filters.sub">
+            <option value="">全部</option>
+            <option value="todo">未开始</option>
+            <option value="doing">进行中</option>
+            <option value="done">已完成</option>
+            <option value="mine">我认领的</option>
+            <option value="blocked">被依赖阻塞</option>
+          </select>
+        </label>
+        <label>关键词
+          <input type="text" v-model.trim="filters.keyword" placeholder="条目标题 / 域名" />
+        </label>
+        <button class="primary" @click="resetDemo">重置演示数据</button>
+      </div>
+      <div class="legend">
+        <span>图例：</span>
+        <span class="badge good">✓ 完成</span>
+        <span class="badge info">进行中 %</span>
+        <span class="badge">未开始</span>
+        <span class="badge warn">🔒 依赖未完成</span>
+        <span>软约束：未就绪也能认领/推进，只给警告 + 锁标记。</span>
+      </div>
+    </section>
+
+    <section class="cards">
+      <div class="card"><div class="label">父条目</div><div class="value">{{ rows.length }}</div><div class="hint">当前任务下</div></div>
+      <div class="card"><div class="label">子任务总数</div><div class="value">{{ stats.total }}</div><div class="hint">{{ schema.subtasks.length }} 步 × {{ rows.length }} 条目</div></div>
+      <div class="card"><div class="label">已完成</div><div class="value">{{ stats.done }}</div><div class="hint">{{ stats.pct }}% 完成率</div></div>
+      <div class="card"><div class="label">被依赖阻塞</div><div class="value">{{ stats.blocked }}</div><div class="hint">{{ stats.claimed }} 个已认领</div></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>台账条目（父行保持不变，子任务展开在行内）</h2>
+        <span class="muted" style="font-size:12px">共 {{ rows.length }} 条 · 点「字段详情」看中文显示名</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>条目 / 子任务</th><th>父状态</th><th>总进度</th><th>领取人</th><th>操作</th></tr></thead>
+          <tbody>
+            <template v-for="e in viewRows" :key="e.id">
+              <tr>
+                <td>
+                  <div class="title-row"><span class="title">{{ e.title }}</span><span class="badge" :class="parentClass(e.status)">{{ e.status }}</span></div>
+                  <div class="mono muted">{{ e.id }}</div>
+                  <div class="sub-strip">
+                    <span v-for="v in viewSubtasks(e)" :key="v.step.key"
+                          class="sub-chip" :class="chipClass(e, v)"
+                          :title="chipTitle(e, v)"
+                          @click="toggleDetail(e.id)">
+                      <span v-if="v.locked">🔒</span>
+                      <span>{{ v.step.label }}</span>
+                      <span class="pct" v-if="v.sub.status==='done'">✓</span>
+                      <span class="pct" v-else-if="v.sub.status==='doing'">{{ v.sub.percent }}%</span>
+                      <span class="pct" v-else>·</span>
+                      <span class="who" v-if="v.sub.claimedNick">{{ v.sub.claimedNick }}</span>
+                    </span>
+                  </div>
+                </td>
+                <td><span class="badge" :class="parentClass(e.status)">{{ e.status }}</span></td>
+                <td>
+                  <div>{{ progress(e) }}%</div>
+                  <div class="bar"><i :style="{width: progress(e)+'%'}"></i></div>
+                  <div class="muted" style="font-size:11px;margin-top:3px">{{ doneCount(e) }}/{{ schema.subtasks.length }} 步完成</div>
+                </td>
+                <td>
+                  <div class="mono" style="font-size:12px">{{ claimers(e) || '—' }}</div>
+                </td>
+                <td>
+                  <button class="mini" @click="toggleDetail(e.id)">{{ expanded[e.id] ? '收起' : '展开操作' }}</button>
+                </td>
+              </tr>
+              <tr class="detail-row" v-if="expanded[e.id]">
+                <td colspan="5">
+                  <div class="detail-grid">
+                    <div class="detail-box">
+                      <h3>子任务（可认领 / 推进 / 完成 / 释放）</h3>
+                      <div class="sub-row" v-for="v in viewSubtasks(e)" :key="v.step.key">
+                        <div>
+                          <div>{{ v.step.label }} <span class="mono muted" style="font-size:11px">{{ v.step.key }}</span></div>
+                          <div class="lock-note" v-if="v.locked">前置未完成：{{ v.blockedBy.join('、') }}</div>
+                        </div>
+                        <div><span class="badge" :class="subClass(v)">{{ v.sub.status }}</span> <span class="muted">{{ v.sub.percent }}%</span></div>
+                        <div class="mono" style="font-size:11px">{{ v.sub.claimedNick || '未认领' }}</div>
+                        <div class="acts">
+                          <button class="mini" :disabled="v.sub.claimedBy && v.sub.claimedBy!==currentAgent.id" @click="claim(e, v.step.key)">认领</button>
+                          <button class="mini" :disabled="v.sub.status==='done'" @click="advance(e, v.step.key)">+25%</button>
+                          <button class="mini" :disabled="v.sub.status==='done'" @click="complete(e, v.step.key)">完成</button>
+                          <button class="mini" :disabled="!v.sub.claimedBy" @click="unclaim(e, v.step.key)">释放</button>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="detail-box">
+                      <h3>字段详情（中文显示名）</h3>
+                      <div class="field-row" v-for="(val, key) in e.extra" :key="key">
+                        <span class="k" :title="'原始字段：'+key">{{ fieldLabel(key) }}</span>
+                        <span class="v">{{ val }}</span>
+                      </div>
+                      <h3 style="margin-top:14px">进度说明</h3>
+                      <div class="muted" style="font-size:12px">表格进度 = 所有子任务 percent 的平均；日志只进详情抽屉，不再影响表格。</div>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    </template>
+
+    <template v-else>
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Agent 怎么「建」这个结构</h2>
+        <span class="muted" style="font-size:12px">系统零内置步骤；建结构 = 注册一份 schema 模板</span>
+      </div>
+
+      <div class="guide-step">
+        <div class="n">1</div>
+        <div class="body">
+          <div>注册模板：<span class="mono">ledger_set_schema({ taskId, schema })</span></div>
+          <div class="muted" style="font-size:12px;margin-top:4px">这是唯一的建结构入口。<span class="mono">schema.subtasks</span> 数组里每一步自己定 key / 中文 label / desc / depends_on / required。<b>系统不提供默认步骤</b>；<span class="mono">depends_on: []</span> 表示并行起点。</div>
+          <pre class="code">{{ setSchemaExample }}</pre>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="n">2</div>
+        <div class="body">
+          <div>工具描述里就写清格式（agent 读工具定义即知道）</div>
+          <div class="muted" style="font-size:12px;margin-top:4px">在 <span class="mono">subtask_claim / subtask_update / subtask_log</span> 的 description 明写下面这句：</div>
+          <pre class="code">{{ toolDesc }}</pre>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="n">3</div>
+        <div class="body">
+          <div>读回结构：<span class="mono">ledger_schema({ taskId })</span></div>
+          <div class="muted" style="font-size:12px;margin-top:4px">注册后，任何 agent 调一次就拿到完整的 <span class="mono">subtasks</span>（含 depends_on），不用问人、不用猜 key。看板「模板结构」面板显示的正是这份返回。</div>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="n">4</div>
+        <div class="body">
+          <div>物化 + 错误即教学：<span class="mono">ledger_subtask_list({ entryId })</span></div>
+          <div class="muted" style="font-size:12px;margin-top:4px">首次调用按模板幂等生成子任务行。传错 <span class="mono">stepKey</span> 时返回 <span class="mono">INVALID_STEP</span>，并附上合法 key 列表：</div>
+          <pre class="code">{{ errorExample }}</pre>
+        </div>
+      </div>
+
+      <div class="guide-step">
+        <div class="n">5</div>
+        <div class="body">
+          <div>自检：<span class="mono">ledger_lint({ schemasOnly: true })</span></div>
+          <div class="muted" style="font-size:12px;margin-top:4px">校验 key 唯一 / snake_case / depends_on 引用存在 / 无自依赖 / 无环 / required 布尔。模板写错当场发现，不会污染子任务行。</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>依赖要不要给 agent 看？——分层回答</h2>
+      </div>
+      <div class="muted" style="font-size:13px;line-height:1.8">
+        <div>1. <b>台账列表页</b>：不显示依赖图。列表只有父条目、子任务状态条、🔒 锁标记；点开行才看得到 blockedBy 文字。</div>
+        <div>2. <b>Agent 视角</b>：必须从 <span class="mono">schema({taskId}).subtasks[].depends_on</span> 读到依赖，才知道哪些能并行、哪些要等前置。这是 agent 建结构和排程的依据。</div>
+        <div>3. <b>人视角</b>：依赖不进列表；如需要，放在「任务字段架构」页或模板查看里，由 <span class="mono">set_schema</span> 的 JSON 直接呈现，不额外画 DAG。</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>模板结构（schema({{ currentTask }}) 返回）</h2>
+        <label style="font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center">
+          任务
+          <select v-model="currentTask" style="min-height:28px;padding:3px 8px;font-size:12px">
+            <option v-for="t in taskList" :key="t" :value="t">{{ t }}</option>
+          </select>
+        </label>
+      </div>
+      <div class="muted" style="font-size:12px;margin-bottom:8px">这份 JSON 就是 agent 通过 schema() 读到的内容；建结构用 set_schema，读结构用 schema，二者同一个 schema.subtasks。</div>
+      <pre class="schema-pre">{{ schemaJson }}</pre>
+    </section>
+    </template>
+
+    <div class="foot">原型文件：web/subtasks-prototype.html · 本地 Vue（web/vue.global.prod.js）· 无 CDN、无后端</div>
+  </main>
+
+  <div class="toast" aria-live="polite">
+    <div v-for="(t,i) in toasts" :key="t.id" :class="t.kind">{{ t.text }}</div>
+  </div>
+</div>
+
+<script src="./vue.global.prod.js"></script>
+<script>
+  const SCHEMAS = {
+    'content-review': {
+      desc: '内容复核任务（非建站示例）',
+      fields: {
+        source_title: { label: '来源标题', desc: '原始资料标题' },
+        score: { label: '评分', desc: '复核得分' },
+        reviewer: { label: '复核人', desc: '负责复核的人' }
+      },
+      subtasks: [
+        { key: 'collect',   label: '资料收集', desc: '汇总待复核材料', depends_on: [], required: true },
+        { key: 'draft',     label: '初稿撰写', desc: '写出初稿', depends_on: ['collect'], required: true },
+        { key: 'crosscheck',label: '交叉复核', desc: '另一人独立复核', depends_on: ['collect'], required: true },
+        { key: 'finalize',  label: '定稿归档', desc: '合并意见并归档', depends_on: ['draft','crosscheck'], required: true }
+      ]
+    },
+    'gandb-213': {
+      desc: '建站任务（仅作示例，不内置）',
+      fields: {
+        seq: { label: '序号' }, country: { label: '国家' }, brand: { label: '品牌' }, domain: { label: '域名' },
+        blog_id: { label: '站点 ID' }, build_state: { label: '建站状态' }, deploy_state: { label: '部署状态' }
+      },
+      subtasks: [
+        { key: 'site_cache',   label: '网站收集与缓存', desc: '站点与竞品资料收集', depends_on: [], required: true },
+        { key: 'data',         label: '收集组织数据',   desc: '事实/字段/文案',   depends_on: ['site_cache'], required: true },
+        { key: 'asset',        label: '收集组织素材',   desc: 'logo / 截图',     depends_on: ['site_cache'], required: true },
+        { key: 'theme',        label: '建立主题',       desc: '视觉方向与模板', depends_on: ['site_cache'], required: true },
+        { key: 'deploy_local', label: '站点本地部署',   desc: '本地写入与验收', depends_on: ['data','asset','theme'], required: true },
+        { key: 'review',       label: 'review',        desc: '内容/视觉复核',   depends_on: ['deploy_local'], required: true },
+        { key: 'deploy_remote',label: '站点远程部署',   desc: '单站部署与复验', depends_on: ['review'], required: true }
+      ]
+    }
+  };
+  const BASE_LABELS = {
+    seq:'序号', country:'国家', brand:'品牌', domain:'域名', source_title:'来源标题', score:'得分',
+    suggested_category:'建议分类', judgment:'判定依据', blog_id:'站点 ID', theme:'主题',
+    build_state:'建站状态', round_no:'轮次', evidence_path:'证据路径', deploy_state:'部署状态',
+    task_id:'任务', created_at:'创建时间', updated_at:'更新时间', claimed_by:'领取人', reviewer:'复核人'
+  };
+
+  function mkEntry(id, title, taskId, status, extra, seed) {
+    const subs = {};
+    (SCHEMAS[taskId].subtasks || []).forEach(s => {
+      const v = seed[s.key] || {};
+      const st = v.status || 'todo';
+      subs[s.key] = {
+        status: st,
+        percent: v.percent != null ? v.percent : (st === 'done' ? 100 : 0),
+        claimedBy: v.claimedBy || null,
+        claimedNick: v.claimedNick || null
+      };
+    });
+    return { id, title, taskId, status, extra, subtasks: subs };
+  }
+
+  function seedData() {
+    return {
+      'content-review': [
+        mkEntry('cr-101','Alpha 平台研究报告','content-review','reconciled',{source_title:'Alpha Review 2026',score:8,reviewer:'李雷'},
+          {collect:{status:'done'},draft:{status:'done'},crosscheck:{status:'done'},finalize:{status:'done'}}),
+        mkEntry('cr-102','Beta 平台研究报告','content-review','draft',{source_title:'Beta Deep Dive',score:7,reviewer:'韩梅梅'},
+          {collect:{status:'done'},draft:{status:'doing',percent:60,claimedBy:'ses_demo_a1b2',claimedNick:'李雷'},crosscheck:{status:'doing',percent:30,claimedBy:'ses_demo_c3d4',claimedNick:'韩梅梅'},finalize:{}}),
+        mkEntry('cr-103','Gamma 平台研究报告','content-review','draft',{source_title:'Gamma Notes',score:'—',reviewer:'未分配'},
+          {collect:{status:'doing',percent:40,claimedBy:'ses_demo_c3d4',claimedNick:'韩梅梅'},draft:{},crosscheck:{},finalize:{}}),
+        mkEntry('cr-104','Delta 平台研究报告','content-review','draft',{source_title:'Delta Brief',score:'—',reviewer:'未分配'}, {})
+      ],
+      'gandb-213': [
+        mkEntry('m-stake.com','m-stake.com','gandb-213','draft',{seq:2,country:'英文',brand:'Stake',domain:'m-stake.com',blog_id:3,build_state:'building',deploy_state:'unknown'},
+          {site_cache:{status:'done'},data:{status:'doing',percent:60,claimedBy:'ses_demo_a1b2',claimedNick:'李雷'},asset:{status:'doing',percent:30,claimedBy:'ses_demo_c3d4',claimedNick:'韩梅梅'},theme:{},deploy_local:{},review:{},deploy_remote:{}}),
+        mkEntry('cryptogamesapps.com','cryptogamesapps.com','gandb-213','reconciled',{seq:1,country:'英文',brand:'CryptoGames',domain:'cryptogamesapps.com',blog_id:2,build_state:'done',deploy_state:'deployed'},
+          {site_cache:{status:'done'},data:{status:'done'},asset:{status:'done'},theme:{status:'done'},deploy_local:{status:'doing',percent:80,claimedBy:'ses_demo_a1b2',claimedNick:'李雷'},review:{},deploy_remote:{}}),
+        mkEntry('m-rainbe.com','m-rainbe.com','gandb-213','reconciled',{seq:3,country:'英文',brand:'Rainbet',domain:'m-rainbe.com',blog_id:4,build_state:'done',deploy_state:'deployed'},
+          {site_cache:{status:'done'},data:{status:'done'},asset:{status:'done'},theme:{status:'done'},deploy_local:{status:'done'},review:{status:'done'},deploy_remote:{status:'done'}}),
+        mkEntry('new-site.com','new-site.com','gandb-213','draft',{seq:4,country:'越南',brand:'NewSite',domain:'new-site.com',blog_id:'',build_state:'planned',deploy_state:'unknown'}, {})
+      ]
+    };
+  }
+
+  Vue.createApp({
+    data() {
+      return {
+        view: 'board',
+        setSchemaExample: `ledger_set_schema({
+  taskId: "my-research",
+  schema: {
+    desc: "我的研究任务",
+    fields: { source_title: { label: "来源标题", desc: "原始资料标题" } },
+    subtasks: [
+      { key: "collect", label: "资料收集", desc: "汇总材料", depends_on: [], required: true },
+      { key: "draft",   label: "初稿撰写", desc: "写出初稿", depends_on: ["collect"], required: true },
+      { key: "review",  label: "交叉复核", desc: "独立复核", depends_on: ["collect"], required: true },
+      { key: "final",   label: "定稿归档", desc: "合并归档", depends_on: ["draft","review"], required: true }
+    ]
+  }
+})`,
+        toolDesc: 'stepKey 必须先通过 ledger_schema({taskId}) 获取；schema.subtasks[].key 是唯一合法值，不要自创。subtask_list 会按模板自动物化子任务。',
+        errorExample: '// 传了 stepKey: "write"（模板里没有）\n{\n  "code": "INVALID_STEP",\n  "detail": "合法 stepKey: collect, draft, review, final",\n  "hint": "先调用 ledger_schema({ taskId }) 获取 subtasks[].key"\n}',
+        schemas: SCHEMAS,
+        currentTask: 'content-review',
+        currentAgent: { id:'ses_demo_a1b2', nick:'李雷' },
+        agents: [ { id:'ses_demo_a1b2', nick:'李雷' }, { id:'ses_demo_c3d4', nick:'韩梅梅' } ],
+        data: seedData(),
+        filters: { sub:'', keyword:'' },
+        expanded: {},
+        toasts: [],
+        toastSeq: 0
+      };
+    },
+    computed: {
+      schema() { return this.schemas[this.currentTask]; },
+      taskList() { return Object.keys(this.schemas); },
+      rows() {
+        const kw = this.filters.keyword;
+        return this.data[this.currentTask].filter(e => !kw || e.title.toLowerCase().includes(kw.toLowerCase()));
+      },
+      viewRows() {
+        return this.rows.filter(e => this.viewSubtasks(e).length > 0 || !this.filters.sub);
+      },
+      stats() {
+        const subs = this.rows.flatMap(e => Object.values(e.subtasks));
+        const done = subs.filter(s => s.status === 'done').length;
+        const blocked = this.rows.flatMap(e =>
+          (this.schema.subtasks || []).map(s => ({ s, bb: this.blockedBy(e, s) }))
+        ).filter(x => x.bb.length).length;
+        return {
+          total: subs.length, done, blocked,
+          claimed: subs.filter(s => s.claimedBy).length,
+          pct: subs.length ? Math.round(done / subs.length * 100) : 0
+        };
+      },
+      stages() {
+        const steps = this.schema.subtasks || [];
+        const memo = {};
+        const level = (s) => {
+          if (memo[s.key] !== undefined) return memo[s.key];
+          const deps = s.depends_on || [];
+          let l = 0;
+          if (deps.length) {
+            l = 1 + Math.max(...deps.map(k => { const d = steps.find(x => x.key === k); return d ? level(d) : 0; }));
+          }
+          memo[s.key] = l; return l;
+        };
+        const out = [];
+        steps.forEach(s => { const l = level(s); (out[l] = out[l] || { index:l+1, steps:[] }).steps.push(s); });
+        return out.filter(Boolean);
+      },
+      schemaJson() {
+        return JSON.stringify({ taskId: this.currentTask, desc: this.schema.desc, fields: this.schema.fields, subtasks: this.schema.subtasks }, null, 2);
+      }
+    },
+    methods: {
+      step(key) { return (this.schema.subtasks || []).find(s => s.key === key); },
+      depLabels(s) { return (s.depends_on || []).map(k => { const d = this.step(k); return d ? d.label : k; }); },
+      blockedBy(e, s) {
+        return (s.depends_on || []).filter(k => !e.subtasks[k] || e.subtasks[k].status !== 'done')
+          .map(k => { const d = this.step(k); return d ? d.label : k; });
+      },
+      viewSubtasks(e) {
+        return (this.schema.subtasks || []).map(s => {
+          const blockedBy = this.blockedBy(e, s);
+          const v = { step: s, sub: e.subtasks[s.key], locked: blockedBy.length > 0, blockedBy };
+          return v;
+        }).filter(v => {
+          const f = this.filters.sub;
+          if (!f) return true;
+          if (f === 'mine') return v.sub.claimedBy === this.currentAgent.id;
+          if (f === 'blocked') return v.locked;
+          return v.sub.status === f;
+        });
+      },
+      chipClass(e, v) {
+        if (v.locked) return 'locked';
+        if (v.sub.status === 'done') return 'done';
+        if (v.sub.status === 'doing') return 'doing';
+        return '';
+      },
+      chipTitle(e, v) {
+        const base = v.step.label + '（' + v.step.key + '）';
+        if (v.locked) return base + ' · 被阻塞：' + v.blockedBy.join('、') + '（软约束，仍可认领）';
+        return base + ' · ' + v.sub.status + ' ' + v.sub.percent + '%' + (v.sub.claimedNick ? ' · ' + v.sub.claimedNick : '');
+      },
+      subClass(v) { return v.locked ? 'warn' : ({ done:'good', doing:'info', todo:'' }[v.sub.status] || ''); },
+      parentClass(s) { return ({ reconciled:'good', confirmed:'info', archived:'purple', draft:'', building:'warn' }[s] || ''); },
+      progress(e) {
+        const subs = Object.values(e.subtasks);
+        return subs.length ? Math.round(subs.reduce((a,s) => a + s.percent, 0) / subs.length) : 0;
+      },
+      doneCount(e) { return Object.values(e.subtasks).filter(s => s.status === 'done').length; },
+      claimers(e) {
+        return [...new Set(Object.values(e.subtasks).filter(s => s.claimedNick).map(s => s.claimedNick))].join('、');
+      },
+      fieldLabel(k) {
+        const spec = this.schema.fields && this.schema.fields[k];
+        return (spec && spec.label) || BASE_LABELS[k] || k;
+      },
+      toggleDetail(id) { this.expanded[id] = !this.expanded[id]; },
+      notify(text, kind) {
+        const id = ++this.toastSeq;
+        this.toasts.push({ id, text, kind: kind || 'ok' });
+        setTimeout(() => { this.toasts = this.toasts.filter(t => t.id !== id); }, 4200);
+      },
+      claim(e, key) {
+        const sub = e.subtasks[key];
+        if (sub.claimedBy && sub.claimedBy !== this.currentAgent.id) { this.notify('CONFLICT：步骤已被 ' + sub.claimedNick + ' 认领', 'err'); return; }
+        sub.claimedBy = this.currentAgent.id;
+        sub.claimedNick = this.currentAgent.nick;
+        const steps = this.schema.subtasks || [];
+        const s = steps.find(x => x.key === key);
+        const bb = this.blockedBy(e, s);
+        if (bb.length) this.notify('已认领「' + s.label + '」，但前置未完成：' + bb.join('、') + '（软约束，允许提前认领）', 'warn');
+        else this.notify('已认领「' + s.label + '」，依赖就绪', 'ok');
+      },
+      advance(e, key) {
+        const sub = e.subtasks[key];
+        if (sub.status === 'done') return;
+        if (sub.status === 'todo') sub.status = 'doing';
+        sub.percent = Math.min(100, sub.percent + 25);
+        const s = this.step(key);
+        const bb = this.blockedBy(e, s);
+        if (sub.percent === 100) { this.complete(e, key); return; }
+        if (bb.length) this.notify('「' + s.label + '」推进到 ' + sub.percent + '%；前置未完成：' + bb.join('、'), 'warn');
+        else this.notify('「' + s.label + '」推进到 ' + sub.percent + '%', 'ok');
+      },
+      complete(e, key) {
+        const sub = e.subtasks[key];
+        const s = this.step(key);
+        const bb = this.blockedBy(e, s);
+        sub.status = 'done'; sub.percent = 100;
+        if (bb.length) this.notify('「' + s.label + '」已标完成，但前置未完成：' + bb.join('、') + '（软约束，不硬拦截）', 'warn');
+        else this.notify('「' + s.label + '」已完成，下游步骤解锁', 'ok');
+      },
+      unclaim(e, key) {
+        const sub = e.subtasks[key];
+        if (!sub.claimedBy) return;
+        if (sub.claimedBy !== this.currentAgent.id) { this.notify('归属校验失败：这是 ' + sub.claimedNick + ' 的认领', 'err'); return; }
+        sub.claimedBy = null; sub.claimedNick = null;
+        this.notify('已释放「' + this.step(key).label + '」', 'ok');
+      },
+      resetDemo() {
+        this.data = seedData(); this.expanded = {}; this.filters.sub = ''; this.filters.keyword = '';
+        this.notify('演示数据已重置', 'ok');
+      }
+    }
+  }).mount('#app');
+</script>
+</body>
+</html>

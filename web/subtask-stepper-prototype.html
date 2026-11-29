@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>子任务步骤条原型</title>
+<style>
+  :root {
+    --line: #e5e7eb; --text: #1f2937; --muted: #6b7280;
+    --ok: #16a34a; --ok-bg: #dcfce7; --info: #2563eb; --info-bg: #dbeafe;
+    --panel: #fff; --alt: #f9fafb;
+  }
+  * { box-sizing: border-box; }
+  body { font: 13px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: #f5f6f8; margin: 0; padding: 24px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .lead { color: var(--muted); margin: 0 0 20px; font-size: 12px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  h2 { font-size: 14px; margin: 0 0 4px; }
+  .note { color: var(--muted); font-size: 11px; margin: 0 0 12px; }
+  .demo { display: grid; grid-template-columns: 92px 1fr; gap: 8px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .sc { font-size: 11px; color: var(--muted); }
+
+  /* 形态 1：横向步骤条 */
+  .stepper { display: flex; align-items: center; width: 100%; }
+  .step { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
+  .step .dot { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 600; border: 1px solid var(--line); background: var(--alt); color: var(--muted); }
+  .step.done .dot { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+  .step.doing .dot { background: var(--info-bg); color: var(--info); border-color: transparent; }
+  .step .nm { font-size: 11px; white-space: nowrap; color: var(--muted); }
+  .step.done .nm { color: var(--ok); }
+  .step.doing .nm { color: var(--info); font-weight: 600; }
+  .step .pct { font-size: 10px; color: var(--info); }
+  .conn { flex: 1 1 auto; height: 2px; background: var(--line); min-width: 6px; margin: 0 6px; }
+  .conn.done { background: var(--ok); opacity: .4; }
+
+  /* 形态 2：分段进度条 */
+  .segwrap { display: flex; align-items: center; gap: 3px; width: 100%; }
+  .seg { flex: 1; height: 10px; border-radius: 3px; background: var(--line); }
+  .seg.done { background: #22c55e; }
+  .seg.doing { background: #3b82f6; }
+  .summary { font-size: 11px; color: var(--muted); margin-left: 10px; white-space: nowrap; }
+
+  /* 形态 3：带序号胶囊 */
+  .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+  .nchip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; font-size: 11px; border: 1px solid var(--line); background: var(--alt); }
+  .nchip .num { font-size: 10px; color: var(--muted); font-weight: 600; }
+  .nchip.done { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+  .nchip.doing { background: var(--info-bg); color: var(--info); border-color: transparent; }
+  .nchip .lock { font-size: 10px; }
+  .arrow { color: #cbd5e1; font-size: 11px; }
+  .legend { font-size: 10px; color: var(--muted); margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>子任务步骤条原型</h1>
+<p class="lead">同一份 7 步流程，三种形态 × 三种进度场景。绿=完成、蓝=进行中、灰=待办、🔒=前置未完成。</p>
+<div id="app"></div>
+
+<script>
+const STEPS = [
+  { short: '竞品', full: '收集竞品站' },
+  { short: '采集', full: '采集缓存页面' },
+  { short: '素材', full: '组织数据素材与预览' },
+  { short: '主题', full: '构建主题（本地部署）' },
+  { short: '导入', full: '导入数据素材绑定主图' },
+  { short: 'Review', full: 'Review 站点数据和主题' },
+  { short: '部署', full: '部署远程' },
+];
+const ALL_DONE = Array(7).fill('done');
+const ALL_TODO = Array(7).fill('todo');
+const PARTIAL = ['done','done','done','done','done','doing','todo'];
+const SCENARIOS = [
+  { name: '0/7 全待办', states: ALL_TODO, blocked: [false,true,true,true,true,true,true], current: -1, pct: 0 },
+  { name: '5/7 进行中', states: PARTIAL, blocked: [false,false,false,false,false,false,true], current: 5, pct: 60 },
+  { name: '7/7 全完成', states: ALL_DONE, blocked: Array(7).fill(false), current: -1, pct: 0 },
+];
+
+function stepper(s) {
+  let h = '<div class="stepper">';
+  STEPS.forEach((st, i) => {
+    if (i) h += '<div class="conn ' + (s.states[i-1] === 'done' ? 'done' : '') + '"></div>';
+    const state = s.states[i];
+    const mark = state === 'done' ? '✓' : (state === 'doing' ? String(i+1) : String(i+1));
+    h += '<div class="step ' + state + '" title="' + st.full + '">'
+       + '<span class="dot">' + mark + '</span><span class="nm">' + st.short + '</span>'
+       + (state === 'doing' ? '<span class="pct">' + s.pct + '%</span>' : '')
+       + (s.blocked[i] && state !== 'done' ? '<span class="lock" aria-label="阻塞">🔒</span>' : '')
+       + '</div>';
+  });
+  return h + '</div>';
+}
+
+function segments(s) {
+  const done = s.states.filter(x => x === 'done').length;
+  let h = '<div style="display:flex;align-items:center"><div class="segwrap">';
+  s.states.forEach(state => { h += '<div class="seg ' + state + '"></div>'; });
+  h += '</div><span class="summary">' + done + '/7';
+  if (s.current >= 0) h += ' · 当前 ' + STEPS[s.current].full + ' ' + s.pct + '%';
+  h += '</span></div>';
+  return h;
+}
+
+function chips(s) {
+  let h = '<div class="chips">';
+  STEPS.forEach((st, i) => {
+    if (i) h += '<span class="arrow">›</span>';
+    const state = s.states[i];
+    h += '<span class="nchip ' + state + '" title="' + st.full + '">'
+       + '<span class="num">' + (i+1) + '</span>' + st.full
+       + (state === 'doing' ? ' ' + s.pct + '%' : '')
+       + (s.blocked[i] && state !== 'done' ? '<span class="lock">🔒</span>' : '')
+       + '</span>';
+  });
+  return h + '</div>';
+}
+
+const FORMS = [
+  { title: '形态 1：横向步骤条（推荐）', note: '序号 + 连接线表达顺序；当前步带百分比；短标签一行放下，鼠标悬停看全称。', render: stepper },
+  { title: '形态 2：分段进度条 + 当前步骤', note: '7 段彩条最紧凑，配一句文字说明走到哪一步；不列每步名字。', render: segments },
+  { title: '形态 3：带序号的步骤胶囊', note: '保留完整步骤名，加 1–7 序号和 › 连接，让人看出这是流程而非标签。', render: chips },
+];
+
+document.getElementById('app').innerHTML = FORMS.map(f =>
+  '<section><h2>' + f.title + '</h2><p class="note">' + f.note + '</p>'
+  + SCENARIOS.map(s => '<div class="demo"><span class="sc">' + s.name + '</span><div>' + f.render(s) + '</div></div>').join('')
+  + '<div class="legend">提示：把鼠标移到步骤上看完整名称。</div></section>'
+).join('');
+</script>
+</body>
+</html>
